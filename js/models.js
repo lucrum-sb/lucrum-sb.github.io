@@ -3,7 +3,7 @@
 // states results as they are: a tie is called a tie, and a model that loses somewhere says where.
 import { callWorker } from './api.js';
 import { renderErrorState, classifyFailure } from './errors.js';
-import { formatInt, formatCompact, formatLocalTime, formatAge, formatPct, formatPctSigned, signClass, esc } from './format.js';
+import { formatInt, formatCompact, formatLocalTime, formatAge, formatPct, formatPctSigned, signClass, modelName, esc } from './format.js';
 
 const body = document.getElementById('models-body');
 let chart = null;
@@ -17,7 +17,7 @@ function cssVar(name) {
 function modelColours(ids = payload ? payload.models.map((m) => m.id) : []) {
   const palette = [cssVar('--accent'), cssVar('--buy'), cssVar('--sell'), cssVar('--text-2'), cssVar('--text-3')];
   const out = {};
-  ids.forEach((id, k) => { out[id] = id === 'pred-1.0' ? cssVar('--text-3') : palette[Math.min(k, palette.length - 1)]; });
+  ids.forEach((id, k) => { out[id] = id === 'saturn-1.0' ? cssVar('--text-3') : palette[Math.min(k, palette.length - 1)]; });
   return out;
 }
 
@@ -28,7 +28,7 @@ function card(m) {
   return `
     <div class="card model-card${m.isDefault ? ' is-default' : ''}">
       <div class="model-card-head">
-        <h2>${esc(m.id)}</h2>
+        <h2>${esc(modelName(m.id))}</h2>
         ${m.isDefault ? '<span class="chip chip-accent">Default</span>' : ''}
       </div>
       <p class="dimmer model-meta">Released ${esc(day(Date.parse(m.released)))}${t ? ` · ${formatInt(t.inputs)} inputs · ${formatInt(t.trees)} trees · ${formatCompact(t.parameters)} parameters` : ' · no learned trees'}</p>
@@ -51,10 +51,10 @@ function metricRow(label, values, fmt, higher = true, note = '') {
 
 function benchmarks(cmp, ids) {
   const B = cmp.buckets;
-  // pred-1.0 is only scored up to 5 days, so a bucket that runs past that would compare it on easier
+  // Saturn 1.0 is only scored up to 5 days, so a bucket that runs past that would compare it on easier
   // forecasts than the others – it shows a dash there instead.
   const PARTIAL_FOR_PRED7 = new Set(['All look-aheads', 'Top 80 traded items']);
-  const get = (bucket, id, key) => (id === 'pred-1.0' && PARTIAL_FOR_PRED7.has(bucket) ? null : B[bucket]?.[id]?.[key] ?? null);
+  const get = (bucket, id, key) => (id === 'saturn-1.0' && PARTIAL_FOR_PRED7.has(bucket) ? null : B[bucket]?.[id]?.[key] ?? null);
   const pct = (v) => formatPctSigned(v, 1);
   const share = (v) => formatPct(v, 1);
   const skillRows = [
@@ -69,7 +69,7 @@ function benchmarks(cmp, ids) {
   const all = 'Up to 5 days (all four models)';
   return `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
-      <thead><tr><th>Skill vs a flat price</th>${ids.map((id) => `<th class="num">${esc(id)}</th>`).join('')}</tr></thead>
+      <thead><tr><th>Skill vs a flat price</th>${ids.map((id) => `<th class="num">${esc(modelName(id))}</th>`).join('')}</tr></thead>
       <tbody>
         ${skillRows.map(([label, bucket, note]) => metricRow(label, ids.map((id) => get(bucket, id, 'skill')), pct, true, note)).join('')}
       </tbody>
@@ -78,7 +78,7 @@ function benchmarks(cmp, ids) {
         ${metricRow('Direction right', ids.map((id) => get(all, id, 'direction')), share, true, 'when it calls a move over 1%')}
         ${metricRow('Direction right on big moves', ids.map((id) => get(all, id, 'bigDirection')), share, true, 'moves over 10%')}
         ${metricRow('Typical error', ids.map((id) => get(all, id, 'mae')), share, false, 'mean distance from the real price')}
-        ${metricRow('Outcomes inside the band', ids.map((id) => get(all, id, 'band')), share, null, 'aim: about 50% – pred-1.0 has no comparable band')}
+        ${metricRow('Outcomes inside the band', ids.map((id) => get(all, id, 'band')), share, null, 'aim: about 50% – Saturn 1.0 has no comparable band')}
         ${metricRow('Forecasts scored', ids.map((id) => get(all, id, 'n')), (v) => formatCompact(v), null)}
       </tbody>
     </table></div></div>`;
@@ -88,7 +88,7 @@ function inputsTable(inputs, ids) {
   const cell = (v) => (v === true ? '<span class="pos">✓</span>' : v === false || v === undefined ? '<span class="dimmer">–</span>' : `<span class="dim">${esc(v)}</span>`);
   return `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
-      <thead><tr><th>Reads</th>${ids.map((id) => `<th class="num">${esc(id)}</th>`).join('')}</tr></thead>
+      <thead><tr><th>Reads</th>${ids.map((id) => `<th class="num">${esc(modelName(id))}</th>`).join('')}</tr></thead>
       <tbody>${inputs.map((r) => `<tr><td class="key">${esc(r.label)}</td>${ids.map((id) => `<td class="num">${cell(r.by[id])}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div></div>`;
 }
@@ -114,12 +114,12 @@ function trainingTable(models) {
     ['Learning rate', (t) => (t.params ? String(t.params.learningRate) : '–')],
     ['Leaves per tree', (t) => (t.params ? formatInt(t.params.numLeaves) : '–')],
     ['Fewest examples per leaf', (t) => (t.params ? formatInt(t.params.minDataInLeaf) : '–')],
-    ['Weight against pred-1.0', (t) => (t.blend !== null && t.blend !== undefined ? formatPct(t.blend, 0) : '–'), 'where both forecast'],
-    ['Training time', (t) => (t.trainSeconds ? duration(t.trainSeconds) : '–'), 'recorded from pred-3.1 on'],
+    ['Weight against Saturn 1.0', (t) => (t.blend !== null && t.blend !== undefined ? formatPct(t.blend, 0) : '–'), 'where both forecast'],
+    ['Training time', (t) => (t.trainSeconds ? duration(t.trainSeconds) : '–'), 'recorded from Faunus 3.1 on'],
   ];
   return `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
-      <thead><tr><th></th>${models.map((m) => `<th class="num">${esc(m.id)}</th>`).join('')}</tr></thead>
+      <thead><tr><th></th>${models.map((m) => `<th class="num">${esc(modelName(m.id))}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(([label, f, note]) => `<tr><td class="key">${label}${note ? `<span class="dimmer row-note">${esc(note)}</span>` : ''}</td>${models.map((m) => `<td class="num">${m.training ? f(m.training) : '<span class="dimmer">own history only</span>'}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div></div>`;
 }
@@ -164,7 +164,7 @@ function leansOn(models) {
       const top = m.training.topInputs;
       const max = top[0].share;
       return `<div>
-        <p class="label" style="margin:0 0 0.5rem;font-family:var(--mono)">${esc(m.id)}</p>
+        <p class="label" style="margin:0 0 0.5rem;font-family:var(--mono)">${esc(modelName(m.id))}</p>
         <div class="factor-bars">${top.map((x) => `
           <span title="${esc(x.name)}">${esc(inputName(x.name))}</span>
           <span class="bar"><span style="width:${((100 * x.share) / max).toFixed(0)}%"></span></span>
@@ -183,8 +183,8 @@ function liveSection(live, at) {
   const base = live.baseline && live.baseline.summary;
   return `
     <div class="grid grid-3">
-      <div class="stat"><span class="label">${esc(live.modelVersion)} skill</span><span class="value ${signClass(m.skill)}">${formatPctSigned(m.skill, 1)}</span><p class="note">vs a flat price, ${formatInt(m.scored)} runs</p></div>
-      ${base ? `<div class="stat"><span class="label">pred-1.0, same windows</span><span class="value ${signClass(base.skill)}">${formatPctSigned(base.skill, 1)}</span></div>` : ''}
+      <div class="stat"><span class="label">${esc(modelName(live.modelVersion))} skill</span><span class="value ${signClass(m.skill)}">${formatPctSigned(m.skill, 1)}</span><p class="note">vs a flat price, ${formatInt(m.scored)} runs</p></div>
+      ${base ? `<div class="stat"><span class="label">Saturn 1.0, same windows</span><span class="value ${signClass(base.skill)}">${formatPctSigned(base.skill, 1)}</span></div>` : ''}
       <div class="stat"><span class="label">Direction right</span><span class="value">${formatPct(m.directionalAccuracy, 0)}</span></div>
     </div>
     <p class="dimmer" style="font-size:0.75rem;margin:0.6rem 0 0">Computed <span data-age="${at}">${esc(formatAge(at))}</span> by the worker's daily job.</p>`;
@@ -202,7 +202,7 @@ function drawChart(cmp, ids) {
     data: {
       labels: hours.map(label),
       datasets: ids.map((id) => ({
-        label: id,
+        label: modelName(id),
         data: cmp.byHorizon.map((r) => (r[id] === null || r[id] === undefined ? null : r[id] * 100)),
         borderColor: colours[id], backgroundColor: colours[id],
         borderWidth: id === payload.default ? 2.25 : 1.5, pointRadius: 2, tension: 0.2, spanGaps: false,
@@ -227,12 +227,12 @@ function render(d) {
   const ids = d.models.map((m) => m.id);
   const cmp = d.comparison;
   // headToHead from tools/sim/compare.py (the first two models it was given); older files had pred10VsPred9.
-  const h2h = cmp.headToHead ?? (cmp.pred10VsPred9 && { a: 'pred-3.0', b: 'pred-2.1', ...cmp.pred10VsPred9 });
+  const h2h = cmp.headToHead ?? (cmp.pred10VsPred9 && { a: 'faunus-3.0', b: 'silvanus-2.1', ...cmp.pred10VsPred9 });
   const tie = h2h && h2h.lo90 < 0 && h2h.hi90 > 0;
   body.innerHTML = `
     <div class="grid model-grid">${d.models.map(card).join('')}</div>
 
-    ${(() => { const def = d.models.find((m) => m.isDefault); return def && def.training ? `<h2 class="section-heading">${esc(def.id)} by the numbers</h2><div class="card">${numbers(def)}</div>` : ''; })()}
+    ${(() => { const def = d.models.find((m) => m.isDefault); return def && def.training ? `<h2 class="section-heading">${esc(modelName(def.id))} by the numbers</h2><div class="card">${numbers(def)}</div>` : ''; })()}
 
     <h2 class="section-heading">Head to head</h2>
     <div class="card">
@@ -242,14 +242,14 @@ function render(d) {
         marked.
       </p>
       ${benchmarks(cmp, ids)}
-      ${h2h ? `<p style="margin:0.9rem 0 0;max-width:80ch">${esc(h2h.a)} against ${esc(h2h.b)} over all ${formatCompact(cmp.rows)} shared forecasts: ${formatPctSigned(h2h.diff, 2)} of skill
+      ${h2h ? `<p style="margin:0.9rem 0 0;max-width:80ch">${esc(modelName(h2h.a))} against ${esc(modelName(h2h.b))} over all ${formatCompact(cmp.rows)} shared forecasts: ${formatPctSigned(h2h.diff, 2)} of skill
         (90% range ${formatPctSigned(h2h.lo90, 2)} to ${formatPctSigned(h2h.hi90, 2)}, resampled by day over ${h2h.days} days)${tie ? ' – a tie overall; they differ by how far ahead you look and by item, below.' : '.'}</p>` : ''}
     </div>
 
     <h2 class="section-heading">Skill by how far ahead</h2>
     <div class="card">
       <div class="chart-wrap" style="height:320px"><canvas id="horizon-chart"></canvas></div>
-      <p class="dimmer" style="font-size:0.75rem;margin:0.6rem 0 0">pred-1.0 is only scored up to 5 days. Very short look-aheads score low for every model: over 2 hours a price barely moves, so there is little error to remove.</p>
+      <p class="dimmer" style="font-size:0.75rem;margin:0.6rem 0 0">Saturn 1.0 is only scored up to 5 days. Very short look-aheads score low for every model: over 2 hours a price barely moves, so there is little error to remove.</p>
     </div>
 
     <h2 class="section-heading">What each model reads</h2>

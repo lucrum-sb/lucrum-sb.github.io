@@ -3,7 +3,7 @@
 // chunks ahead of the playback clock and shows what had happened by that moment. Every time is the
 // reader's local time (CLAUDE.md rule 12).
 import { callWorker } from './api.js';
-import { formatCoins as coinsExact, formatLocalShort, formatPctSigned, itemLabel, esc, signClass } from './format.js';
+import { formatCoins as coinsExact, formatLocalShort, formatPctSigned, itemLabel, modelName, esc, signClass } from './format.js';
 import { itemHref } from './shell.js';
 import { getSettings, parseCoins, formatCoinsShort } from './settings.js';
 
@@ -34,7 +34,7 @@ $('r-flipper').value = String(s.flipper || 0);
   try {
     const { status, body } = await callWorker('/models');
     if (status !== 200 || !Array.isArray(body?.models)) return;
-    $('r-model').innerHTML = body.models.map((m) => `<option value="${esc(m.id)}"${m.isDefault ? ' selected' : ''}>${esc(m.id)}${m.isDefault ? ' (default)' : ''}</option>`).join('');
+    $('r-model').innerHTML = body.models.map((m) => `<option value="${esc(m.id)}"${m.isDefault ? ' selected' : ''}>${esc(modelName(m.id))}${m.isDefault ? ' (default)' : ''}</option>`).join('');
   } catch { /* the built-in default stays */ }
 })();
 

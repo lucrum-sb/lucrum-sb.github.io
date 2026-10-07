@@ -8,7 +8,7 @@ import { loadSnapshot } from './catalog.js';
 import { startAgeTicker, itemHref } from './shell.js';
 import {
   formatInt, formatCompact, formatAge, formatLocalTime, formatDuration, formatPct, formatPctSigned,
-  itemLabel, signClass, esc,
+  itemLabel, modelName, signClass, esc,
 } from './format.js';
 
 const body = document.getElementById('status-body');
@@ -69,7 +69,7 @@ function sweepCard(sweep, now) {
   return `
     <div class="grid grid-4">
       ${stat('Skill vs flat price', formatPctSigned(m.skill, 1), signClass(m.skill), `median ${formatPctSigned(m.medianSkill, 1)}`)}
-      ${base ? stat('Previous model (pred-1.0)', formatPctSigned(base.skill, 1), signClass(base.skill), 'same windows, own-history model alone') : ''}
+      ${base ? stat('Previous model (Saturn 1.0)', formatPctSigned(base.skill, 1), signClass(base.skill), 'same windows, own-history model alone') : ''}
       ${stat('Direction right', formatPct(m.directionalAccuracy, 0), '', 'share of points where the forecast got the move\'s sign right')}
       ${stat('Simulated trades', formatInt(m.trades), '', m.winRate === null || m.winRate === undefined ? 'no trades taken' : `${formatPct(m.winRate, 0)} won`)}
       ${stat('Runs scored', formatInt(m.scored), '', skipped ? `skipped: ${skipped}` : `${formatInt(sweep.items)} items × ${formatInt(sweep.starts)} start points`)}
@@ -77,7 +77,7 @@ function sweepCard(sweep, now) {
     <p style="margin:0.9rem 0 0;max-width:78ch">${verdict}</p>
     ${worst.length ? `<p class="dimmer" style="font-size:0.75rem;margin:0.5rem 0 0">Weakest items: ${worst.map((r) => `<a href="${itemHref(r.item)}">${esc(itemLabel(r.item))}</a> ${formatPctSigned(r.skill, 0)}`).join(' · ')}.</p>` : ''}
     <p class="dimmer" style="font-size:0.75rem;margin:0.5rem 0 0">
-      Model ${esc(sweep.modelVersion || '–')}, ${esc(sweep.range)} horizon of ${esc(formatDuration(sweep.futureMs))},
+      Model ${esc(modelName(sweep.modelVersion) || '–')}, ${esc(sweep.range)} horizon of ${esc(formatDuration(sweep.futureMs))},
       only forecasts made after its training data ends, start points from ${esc(formatLocalTime(sweep.window && sweep.window.from))} to ${esc(formatLocalTime(sweep.window && sweep.window.to))}.
       Run <span data-age="${sweep.computedAt}">${esc(formatAge(sweep.computedAt, now))}</span>.
     </p>`;

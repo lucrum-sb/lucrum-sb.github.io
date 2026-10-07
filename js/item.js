@@ -12,7 +12,7 @@ import { mountStatusStrip, itemHref } from './shell.js';
 import {
   formatCoins, formatCoinsPrecise, formatCompact, formatInt, formatPct, formatPctSigned,
   formatLocalTime, formatLocalShort, formatDuration, formatFillMinutes, formatHoldDays,
-  methodLabel, itemLabel, esc, signClass,
+  methodLabel, itemLabel, modelName, esc, signClass,
 } from './format.js';
 
 const params = new URLSearchParams(window.location.search);
@@ -77,7 +77,7 @@ const LINE_KEY = 'lucrum.forecastLine';
 let lineMode = (() => { try { return localStorage.getItem(LINE_KEY) === 'smooth' ? 'smooth' : 'jittery'; } catch (err) { return 'jittery'; } })();
 // Which forecast model draws the chart and the replays (worker quant/models.js), and which one, if
 // any, is drawn faintly beside it for comparison.
-let model = 'pred-3.0';
+let model = 'faunus-3.0';
 let compareWith = '';
 let view = null; // { min, max } – the visible time window once the reader has zoomed or panned
 let backtestAt = null; // { from, body } – a replay drawn on the chart
@@ -430,14 +430,14 @@ function buildChart({ history, predict, compare }) {
   const legendCompare = document.getElementById('legend-compare');
   if (legendCompare) {
     legendCompare.hidden = !(compare && compare.buy);
-    if (compare) document.getElementById('legend-compare-name').textContent = compare.modelVersion;
+    if (compare) document.getElementById('legend-compare-name').textContent = modelName(compare.modelVersion);
   }
   if (compare && compare.buy) {
     const at = (p) => compare.now + p.t;
     const faint = { borderWidth: 1.25, pointRadius: 0, tension: 0.15, borderDash: [2, 2] };
     datasets.push(
-      { label: `${compare.modelVersion} buy forecast`, data: compare.buy.map((p) => ({ x: at(p), y: p.p })), borderColor: withAlpha(buy, 0.45), ...faint },
-      { label: `${compare.modelVersion} sell forecast`, data: compare.sell.map((p) => ({ x: at(p), y: p.p })), borderColor: withAlpha(sell, 0.45), ...faint },
+      { label: `${modelName(compare.modelVersion)} buy forecast`, data: compare.buy.map((p) => ({ x: at(p), y: p.p })), borderColor: withAlpha(buy, 0.45), ...faint },
+      { label: `${modelName(compare.modelVersion)} sell forecast`, data: compare.sell.map((p) => ({ x: at(p), y: p.p })), borderColor: withAlpha(sell, 0.45), ...faint },
     );
   }
 
@@ -454,8 +454,8 @@ function buildChart({ history, predict, compare }) {
       const atc = (p) => c.from + p.t;
       const faint = { borderWidth: 1.25, pointRadius: 0, tension: 0.15, borderDash: [1, 2] };
       datasets.push(
-        { label: `Backtest ${c.modelVersion} buy forecast`, data: c.predicted.buy.map((p) => ({ x: atc(p), y: p.p })), borderColor: withAlpha(buy, 0.45), ...faint },
-        { label: `Backtest ${c.modelVersion} sell forecast`, data: c.predicted.sell.map((p) => ({ x: atc(p), y: p.p })), borderColor: withAlpha(sell, 0.45), ...faint },
+        { label: `Backtest ${modelName(c.modelVersion)} buy forecast`, data: c.predicted.buy.map((p) => ({ x: atc(p), y: p.p })), borderColor: withAlpha(buy, 0.45), ...faint },
+        { label: `Backtest ${modelName(c.modelVersion)} sell forecast`, data: c.predicted.sell.map((p) => ({ x: atc(p), y: p.p })), borderColor: withAlpha(sell, 0.45), ...faint },
       );
     }
     datasets.push(
@@ -593,7 +593,7 @@ function renderModel(predict, historyMeta) {
   };
   const rows = [
     ['Confidence', formatPct(predict.confidence), predict.confidence >= 0.5 ? '' : 'dim'],
-    ['Model', esc(predict.modelVersion || '–'), ''],
+    ['Model', esc(modelName(predict.modelVersion) || '–'), ''],
     ['Buy curve rests on', esc(basisText(predict.basis && predict.basis.buy)), predict.basis && predict.basis.buy && predict.basis.buy.shape === 'flat' ? 'dim' : ''],
     ['Sell curve rests on', esc(basisText(predict.basis && predict.basis.sell)), predict.basis && predict.basis.sell && predict.basis.sell.shape === 'flat' ? 'dim' : ''],
     ['Horizon', formatDuration(predict.futureMs), ''],
@@ -741,7 +741,7 @@ function renderBacktest(body) {
       <p class="dim" style="font-size:0.82rem;margin:1rem 0 0">${esc(skillNote)}</p>
       <p class="dimmer" style="font-size:0.78rem;margin:0.4rem 0 0">
         Replayed from ${esc(formatLocalTime(body.from))} over ${esc(formatDuration(body.futureMs))},
-        model ${esc(body.modelVersion || '–')}. Net per unit assumes both legs reach the top of
+        model ${esc(modelName(body.modelVersion) || '–')}. Net per unit assumes both legs reach the top of
         book, so read it alongside skill, not instead of it.
       </p>
       <p style="margin:0.9rem 0 0"><button class="btn btn-sm" id="backtest-btn" type="button">${esc(backtestButtonLabel(true))}</button></p>
@@ -793,8 +793,8 @@ async function runBacktestAt(t) {
     const om = other ? other.metrics || {} : null;
     if (note) {
       note.innerHTML = `Replay from <strong>${esc(formatLocalTime(body.from))}</strong> over ${esc(formatDuration(body.futureMs))}: ${
-        m.skill === null || m.skill === undefined ? 'skill undefined' : `${esc(body.modelVersion || model)}'s average line scored <span class="${signClass(m.skill)}">${esc(formatPctSigned(m.skill))}</span> vs staying flat`
-      }${om && om.skill !== null && om.skill !== undefined ? `, ${esc(other.modelVersion)} <span class="${signClass(om.skill)}">${esc(formatPctSigned(om.skill))}</span>` : ''}. <button class="btn btn-sm" id="bt-clear" type="button">Clear</button>`;
+        m.skill === null || m.skill === undefined ? 'skill undefined' : `${esc(modelName(body.modelVersion || model))}'s average line scored <span class="${signClass(m.skill)}">${esc(formatPctSigned(m.skill))}</span> vs staying flat`
+      }${om && om.skill !== null && om.skill !== undefined ? `, ${esc(modelName(other.modelVersion))} <span class="${signClass(om.skill)}">${esc(formatPctSigned(om.skill))}</span>` : ''}. <button class="btn btn-sm" id="bt-clear" type="button">Clear</button>`;
       document.getElementById('bt-clear').addEventListener('click', clearBacktest);
     }
     renderBacktest(body);
@@ -968,8 +968,8 @@ async function loadModelChoices() {
   }
   const list = body.models;
   const short = (m) => (m.isDefault ? 'the default – ' : '') + (m.summary || '').split(/[.:]/)[0].toLowerCase();
-  modelTabsEl.innerHTML = list.map((m) => `<button class="tab" data-model="${esc(m.id)}" type="button" aria-pressed="false" title="${esc(short(m))}">${esc(m.id)}</button>`).join('');
-  compareSelect.innerHTML = '<option value="">None</option>' + list.map((m) => `<option value="${esc(m.id)}">${esc(m.id)}</option>`).join('');
+  modelTabsEl.innerHTML = list.map((m) => `<button class="tab" data-model="${esc(m.id)}" type="button" aria-pressed="false" title="${esc(short(m))}">${esc(modelName(m.id))}</button>`).join('');
+  compareSelect.innerHTML = '<option value="">None</option>' + list.map((m) => `<option value="${esc(m.id)}">${esc(modelName(m.id))}</option>`).join('');
   compareSelect.value = list.some((m) => m.id === compareWith) ? compareWith : '';
   if (!list.some((m) => m.id === model)) {
     model = body.default;
