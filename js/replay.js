@@ -131,6 +131,7 @@ function apply(r) {
     if (e.kind === 'buy-fill') tr.done = e.done;
     if (e.kind === 'sell-offer') Object.assign(tr, { stage: 'selling', qty: e.qty, done: 0, offerT: e.t });
     if (e.kind === 'sell-fill' || e.kind === 'forced-sale') tr.done = e.done;
+    if (e.kind === 'relist') tr.target = e.price;
     if (e.kind === 'buy-cancel' && e.none) r.open.delete(e.id);
     else if (e.kind === 'closed') { r.open.delete(e.id); r.trades.unshift(e); }
     else r.open.set(e.id, tr);
@@ -153,6 +154,7 @@ function feedLine(e) {
     case 'buy-fill': text = `Bought ${units(e.qty)} ${name(e.item)} – ${units(e.done)} of ${units(e.of)} filled`; break;
     case 'buy-cancel': text = e.none ? `Cancelled the ${name(e.item)} order – nothing filled in 12h, ${formatCoins(e.refund)} back` : `Cancelled the unfilled ${units(e.qty)} ${name(e.item)} – ${formatCoins(e.refund)} back, keeping what filled`; break;
     case 'sell-offer': text = `Flipped to a sell offer: ${units(e.qty)} ${name(e.item)} at ${formatCoins(e.price)}`; break;
+    case 'relist': text = `Forecast cooled – moved the ${name(e.item)} sell offer from ${formatCoins(e.from)} down to ${formatCoins(e.price)}`; break;
     case 'sell-fill': text = `Sold ${units(e.qty)} ${name(e.item)} at ${formatCoins(e.price)} – ${units(e.done)} of ${units(e.of)}`; break;
     case 'forced-sale': text = `<span class="neg">Held 48h without reaching the target – sold ${units(e.qty)} ${name(e.item)} at the market, ${formatCoins(e.price)}</span>`; break;
     case 'closed': text = `<b class="${signClass(e.net)}">${e.net >= 0 ? 'Profit' : 'Loss'} ${formatCoins(Math.abs(e.net))}</b> on ${name(e.item)} (${formatPctSigned(e.pct / 100, 1)}, tax ${formatCoins(e.tax)}) – filled in ${e.fillHours}h, held ${e.holdHours}h`; break;
