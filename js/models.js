@@ -1,27 +1,214 @@
-// Models – GET /models: every forecast model the worker runs, what each reads, how it was trained,
-// and a head-to-head on the same held-out forecasts (docs/CONTRACTS.md). Like the Status page it
-// states results as they are: a tie is called a tie, and a model that loses somewhere says where.
+// Models – GET /models: every forecast model the worker runs, the live scoreboard (each published
+// model forecasting the same items every 6 hours, scored once the real price is in – the fair
+// comparison of the models people actually get), each model's pre-release test, what it reads and
+// how it was trained (docs/CONTRACTS.md). Like the Status page it states results as they are: a tie
+// is called a tie, and a model that loses somewhere says where. Built to stay readable with many
+// models: models are rows in the comparisons, and the wide tables scroll inside their card.
 import { callWorker } from './api.js';
 import { renderErrorState, classifyFailure } from './errors.js';
-import { formatInt, formatCompact, formatLocalTime, formatAge, formatPct, formatPctSigned, signClass, modelName, esc } from './format.js';
+import { formatInt, formatCompact, formatLocalTime, formatPct, formatPctSigned, signClass, modelName, esc } from './format.js';
 
 const body = document.getElementById('models-body');
+const PICK_KEY = 'lucrum.models.picked';
 let chart = null;
 let payload = null;
+const view = { picked: [], tier: 'all', fair: true, a: null, b: null };
 
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-/** One colour per model, newest brightest – by position, so a newly published model gets one too. */
-function modelColours(ids = payload ? payload.models.map((m) => m.id) : []) {
-  const palette = [cssVar('--accent'), cssVar('--buy'), cssVar('--sell'), cssVar('--text-2'), cssVar('--text-3')];
+// Names before the Roman ones, as older release-test files still carry them.
+const OLD_IDS = { 'pred-7': 'saturn-1.0', 'pred-8': 'silvanus-2.0', 'pred-9': 'silvanus-2.1', 'pred-10': 'faunus-3.0', 'pred-11a': 'faunus-3.1' };
+const canon = (id) => OLD_IDS[id] ?? id;
+
+/** A colour (and, past the fifth, a dash) per picked model, by position. */
+function seriesStyle(ids) {
+  const palette = [cssVar('--accent'), cssVar('--buy'), cssVar('--sell'), cssVar('--loss'), cssVar('--text-2')];
   const out = {};
-  ids.forEach((id, k) => { out[id] = id === 'saturn-1.0' ? cssVar('--text-3') : palette[Math.min(k, palette.length - 1)]; });
+  ids.forEach((id, k) => {
+    out[id] = id === 'saturn-1.0'
+      ? { color: cssVar('--text-3'), dash: [4, 3] }
+      : { color: palette[k % palette.length], dash: k >= palette.length ? [6, 3] : [] };
+  });
   return out;
 }
 
 const day = (ts) => (ts ? new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '–');
+const dayNo = (n) => day(n * 86_400_000);
+const pct = (v) => (v === null || v === undefined ? '–' : formatPctSigned(v, 1));
+
+// --- Which models are compared -------------------------------------------------------------------
+
+function loadPicked(ids, def) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(PICK_KEY) || 'null'); } catch (err) { saved = null; }
+  const kept = Array.isArray(saved) ? saved.filter((id) => ids.includes(id)) : [];
+  if (kept.length) return kept;
+  // First visit: the default, the newest few, and Saturn 1.0 as the baseline.
+  return [...new Set([def, ...ids.slice(0, 4), 'saturn-1.0'].filter((id) => ids.includes(id)))];
+}
+
+function savePicked() {
+  try { localStorage.setItem(PICK_KEY, JSON.stringify(view.picked)); } catch (err) { /* no persistence available */ }
+}
+
+function pickerHtml(models) {
+  return `
+    <div class="model-picker" role="group" aria-label="Models to compare">
+      <span class="label">Compare</span>
+      <div class="tabs">${models.map((m) => `
+        <button class="tab" type="button" data-pick="${esc(m.id)}" aria-pressed="${view.picked.includes(m.id)}">${esc(modelName(m.id))}${m.isDefault ? ' <span class="dimmer">·&nbsp;default</span>' : ''}</button>`).join('')}
+      </div>
+    </div>`;
+}
+
+// --- The live scoreboard -------------------------------------------------------------------------
+
+const BUCKETS = [['upTo12h', 'Up to 12 hours'], ['12hTo2d', '12 hours to 2 days'], ['2dTo5d', '2 to 5 days'], ['over5d', 'Over 5 days'], ['all', 'All look-aheads']];
+const TIERS = [['all', 'All items'], ['liquid', 'Liquid'], ['mid', 'Mid'], ['thin', 'Thin']];
+const add = (acc, a) => { if (a) for (let i = 0; i < 5; i++) acc[i] += a[i] ?? 0; return acc; };
+const skillOf = (a) => (a && a[1] > 0 ? 1 - a[0] / a[1] : null);
+
+/** One model's sums on one day for the chosen tier: { bucket: [error, flat, rightDir, dirCounted, n] }. */
+function daySums(dayEntry, id, tier) {
+  const byTier = dayEntry.m?.[id];
+  const out = Object.fromEntries(BUCKETS.map(([b]) => [b, [0, 0, 0, 0, 0]]));
+  if (!byTier) return out;
+  for (const [t, byBucket] of Object.entries(byTier)) {
+    if (tier !== 'all' && t !== tier) continue;
+    for (const [b, a] of Object.entries(byBucket)) { add(out[b], a); add(out.all, a); }
+  }
+  return out;
+}
+
+/** Sums per model over the days in view – with `fair`, only days every compared model was scored. */
+function aggregate(sb, ids, tier, fair) {
+  const days = (sb?.days ?? []).filter((d) => !fair || ids.every((id) => daySums(d, id, tier).all[4] > 0));
+  const out = {};
+  for (const id of ids) {
+    out[id] = Object.fromEntries(BUCKETS.map(([b]) => [b, [0, 0, 0, 0, 0]]));
+    for (const d of days) { const s = daySums(d, id, tier); for (const [b] of BUCKETS) add(out[id][b], s[b]); }
+  }
+  return { days, sums: out };
+}
+
+/** A over B on the days both were scored: the skill difference, and a 90% range from resampling days. */
+function headToHead(sb, a, b, tier) {
+  const rows = [];
+  for (const d of sb?.days ?? []) {
+    const sa = daySums(d, a, tier).all; const sbb = daySums(d, b, tier).all;
+    if (sa[4] > 0 && sbb[4] > 0) rows.push([sa[0], sa[1], sbb[0], sbb[1]]);
+  }
+  if (!rows.length) return null;
+  const diff = (rs) => {
+    const s = rs.reduce((acc, r) => { for (let i = 0; i < 4; i++) acc[i] += r[i]; return acc; }, [0, 0, 0, 0]);
+    return s[1] > 0 && s[3] > 0 ? (1 - s[0] / s[1]) - (1 - s[2] / s[3]) : 0;
+  };
+  // Deterministic resampling, so the page shows the same range on every load.
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const draws = [];
+  for (let k = 0; k < 2000; k++) draws.push(diff(rows.map(() => rows[Math.floor(rnd() * rows.length)])));
+  draws.sort((x, y) => x - y);
+  return { diff: diff(rows), lo: draws[100], hi: draws[1899], days: rows.length };
+}
+
+function scoreboardHtml(d) {
+  const sb = d.scoreboard;
+  const ids = view.picked;
+  const live = (sb?.models ?? []).map((m) => m.id);
+  const scored = sb && Object.values(sb.totals ?? {}).some((t) => t?.all?.all?.n > 0);
+  const intro = `
+    <p class="dim card-lede">
+      Every 6 hours each published model forecasts the same ${formatInt(120)} items – liquid, mid and
+      thin, each from its best to its worst – from the same prices, and every forecast is scored when
+      the real price comes in, from 2 hours to 14 days later. Only forecasts made after a model went
+      live count, so none of them has seen what it is judged on: this is the comparison of the
+      models you actually get. Skill is how much less error than assuming the price stays put.
+    </p>`;
+  if (!scored) {
+    return `${intro}<p class="dimmer" style="margin:0">${sb?.snapshots
+      ? `${formatInt(sb.snapshots)} forecast round${sb.snapshots === 1 ? '' : 's'} made since ${esc(day(sb.since))}; the first scores land two hours after the first round.`
+      : 'The first forecast round runs at the next 6-hour mark; scores start two hours later.'} Expect a week or two before differences mean much.</p>`;
+  }
+  const inView = ids.filter((id) => live.includes(id));
+  const { days, sums } = aggregate(sb, inView, view.tier, view.fair);
+  const notLive = ids.filter((id) => !live.includes(id));
+  const order = [...inView].sort((x, y) => (skillOf(sums[y].all) ?? -9) - (skillOf(sums[x].all) ?? -9));
+  const best = Object.fromEntries(BUCKETS.map(([b]) => {
+    const vals = order.map((id) => skillOf(sums[id][b])).filter((v) => v !== null);
+    return [b, vals.length > 1 ? Math.max(...vals) : null];
+  }));
+  const since = Object.fromEntries((sb.models ?? []).map((m) => [m.id, m.since]));
+  const rows = order.map((id) => {
+    const s = sums[id];
+    const dir = s.all[3] > 0 ? s.all[2] / s.all[3] : null;
+    return `<tr>
+      <td class="key"><span class="swatch" style="--c:${seriesStyle(view.picked)[id].color}"></span>${esc(modelName(id))}${id === d.default ? ' <span class="chip chip-accent">default</span>' : ''}</td>
+      ${BUCKETS.map(([b, label]) => { const v = skillOf(s[b]); return `<td class="num ${signClass(v ?? 0)}${v !== null && v === best[b] ? ' best' : ''}" data-label="${label}">${pct(v)}</td>`; }).join('')}
+      <td class="num" data-label="Direction right">${dir === null ? '–' : formatPct(dir, 0)}</td>
+      <td class="num dim" data-label="Scored">${formatCompact(s.all[4])}</td>
+      <td class="num dimmer" data-label="Live since">${esc(day(since[id]))}</td>
+    </tr>`;
+  }).join('');
+  const span = days.length ? `${esc(dayNo(days[0].day))} – ${esc(dayNo(days.at(-1).day))}` : 'no day yet';
+  const pairOptions = (sel) => inView.map((id) => `<option value="${esc(id)}"${id === sel ? ' selected' : ''}>${esc(modelName(id))}</option>`).join('');
+  if (!inView.includes(view.a)) view.a = inView[0] ?? null;
+  if (!inView.includes(view.b) || view.b === view.a) view.b = inView.find((id) => id !== view.a) ?? null;
+  const h = view.a && view.b ? headToHead(sb, view.a, view.b, view.tier) : null;
+  const verdict = !h ? 'Not enough shared days yet.'
+    : h.days < 5 ? `Only ${h.days} shared day${h.days === 1 ? '' : 's'} so far – too early to call.`
+    : h.lo > 0 ? `${esc(modelName(view.a))} is ahead.` : h.hi < 0 ? `${esc(modelName(view.b))} is ahead.` : 'A tie so far – the range covers zero.';
+  return `${intro}
+    <div class="toolbar">
+      <div class="tabs" role="group" aria-label="Which items">${TIERS.map(([k, label]) => `<button class="tab" type="button" data-tier="${k}" aria-pressed="${view.tier === k}">${label}</button>`).join('')}</div>
+      <label class="filter-check"><input type="checkbox" id="fair-days"${view.fair ? ' checked' : ''} /><span>Same days only</span></label>
+    </div>
+    ${inView.length ? `
+    <div class="table-wrap"><div class="table-scroll"><table class="ledger bench score-table">
+      <thead><tr><th>Model</th>${BUCKETS.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Direction right</th><th class="num">Scored</th><th class="num">Live since</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div></div>
+    <p class="dimmer table-note">${view.fair ? `Over the ${formatInt(days.length)} day${days.length === 1 ? '' : 's'} every model shown was scored (${span})` : 'Everything since each model went live – periods differ, so compare with care'}. Best in each column marked. Direction: share of forecasts calling a move over 1% that got its direction right.</p>`
+    : '<p class="dimmer" style="margin:0">None of the models picked above has been scored yet.</p>'}
+    ${notLive.length ? `<p class="dimmer table-note">Not on the scoreboard yet: ${notLive.map((id) => esc(modelName(id))).join(', ')}.</p>` : ''}
+    ${inView.length > 1 ? `
+    <div class="h2h">
+      <div class="h2h-pick">
+        <select class="input" id="h2h-a" aria-label="First model">${pairOptions(view.a)}</select>
+        <span class="dimmer">against</span>
+        <select class="input" id="h2h-b" aria-label="Second model">${pairOptions(view.b)}</select>
+      </div>
+      ${h ? `<p class="h2h-result"><span class="value ${signClass(h.diff)}">${formatPctSigned(h.diff, 2)}</span> of skill over ${formatInt(h.days)} shared day${h.days === 1 ? '' : 's'}
+        <span class="dimmer">(90% range ${formatPctSigned(h.lo, 2)} to ${formatPctSigned(h.hi, 2)}, resampled by day)</span> – ${verdict}</p>` : `<p class="dimmer h2h-result">${verdict}</p>`}
+    </div>` : ''}
+    <h3 class="sub-heading">Skill by how far ahead</h3>
+    <div class="chart-wrap" style="height:300px"><canvas id="score-chart"></canvas></div>
+    <p class="dimmer table-note">All items, everything since each model went live. Very short look-aheads score low for every model: over 2 hours a price barely moves.</p>`;
+}
+
+// --- The release tests ---------------------------------------------------------------------------
+
+/** Each model's held-out test at release: tools/sim/compare.py's file, rows = models. */
+function releaseHtml(cmp, ids) {
+  if (!cmp?.buckets) return '<p class="dimmer" style="margin:0">No release test shipped with this build.</p>';
+  const cols = Object.keys(cmp.buckets);
+  const present = new Set();
+  for (const b of cols) for (const id of Object.keys(cmp.buckets[b] ?? {})) present.add(id);
+  const rows = [...present].filter((id) => ids.includes(canon(id)));
+  if (!rows.length) return '<p class="dimmer" style="margin:0">None of the models picked above is in the release test that shipped with this build.</p>';
+  const get = (b, id) => cmp.buckets[b]?.[id]?.skill ?? null;
+  const best = Object.fromEntries(cols.map((b) => { const v = rows.map((id) => get(b, id)).filter((x) => x !== null); return [b, v.length > 1 ? Math.max(...v) : null]; }));
+  return `
+    <p class="dim card-lede">The test each release passed before going live: ${esc(cmp.note)} Models released at different times were tested on different months and data, so use the live scoreboard above to compare them.</p>
+    <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
+      <thead><tr><th>Model</th>${cols.map((b) => `<th class="num">${esc(b)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((id) => `<tr><td class="key">${esc(modelName(canon(id)))}</td>${cols.map((b) => { const v = get(b, id); return `<td class="num${v !== null && v === best[b] ? ' best' : ''}" data-label="${esc(b)}">${pct(v)}</td>`; }).join('')}</tr>`).join('')}</tbody>
+    </table></div></div>`;
+}
+
+// --- Model cards and the detail tables -----------------------------------------------------------
 
 function card(m) {
   const t = m.training;
@@ -32,56 +219,12 @@ function card(m) {
         ${m.isDefault ? '<span class="chip chip-accent">Default</span>' : ''}
       </div>
       <p class="dimmer model-meta">Released ${esc(day(Date.parse(m.released)))}${t ? ` · ${formatInt(t.inputs)} inputs · ${formatInt(t.trees)} trees · ${formatCompact(t.parameters)} parameters` : ' · no learned trees'}</p>
-      <p class="model-summary">${esc(m.summary)}</p>
-      <dl class="model-notes">
-        <dt>Better at</dt><dd>${esc(m.strengths)}</dd>
-        <dt>Worse at</dt><dd>${esc(m.weaknesses)}</dd>
-      </dl>
+      ${m.summary ? `<p class="model-summary">${esc(m.summary)}</p>` : ''}
+      ${m.strengths || m.weaknesses ? `<dl class="model-notes">
+        ${m.strengths ? `<dt>Better at</dt><dd>${esc(m.strengths)}</dd>` : ''}
+        ${m.weaknesses ? `<dt>Worse at</dt><dd>${esc(m.weaknesses)}</dd>` : ''}
+      </dl>` : ''}
     </div>`;
-}
-
-/** A metric row across models, the best value marked. `higher` says which way is better. */
-function metricRow(label, values, fmt, higher = true, note = '') {
-  const finite = values.filter((v) => v !== null && v !== undefined);
-  // `higher` null: neither way is better (a count, or band coverage aimed at 50%), so nothing is marked.
-  const best = finite.length && higher !== null ? (higher ? Math.max(...finite) : Math.min(...finite)) : null;
-  return `<tr><td class="key">${esc(label)}${note ? `<span class="dimmer row-note">${esc(note)}</span>` : ''}</td>${values.map((v) =>
-    `<td class="num${v !== null && v !== undefined && v === best && finite.length > 1 ? ' best' : ''}">${v === null || v === undefined ? '–' : fmt(v)}</td>`).join('')}</tr>`;
-}
-
-function benchmarks(cmp, ids) {
-  const B = cmp.buckets;
-  // Saturn 1.0 is only scored up to 5 days, so a bucket that runs past that would compare it on easier
-  // forecasts than the others – it shows a dash there instead.
-  const PARTIAL_FOR_PRED7 = new Set(['All look-aheads', 'Top 80 traded items']);
-  const get = (bucket, id, key) => (id === 'saturn-1.0' && PARTIAL_FOR_PRED7.has(bucket) ? null : B[bucket]?.[id]?.[key] ?? null);
-  const pct = (v) => formatPctSigned(v, 1);
-  const share = (v) => formatPct(v, 1);
-  const skillRows = [
-    ['Up to 5 days', 'Up to 5 days (all four models)', 'the only stretch every model covers'],
-    ['All look-aheads', 'All look-aheads', '2 hours to 14 days'],
-    ['Up to 12 hours', 'Up to 12 hours', ''],
-    ['12 hours to 2 days', '12 hours to 2 days', ''],
-    ['2 to 5 days', '2 to 5 days', ''],
-    ['Over 5 days', 'Over 5 days', 'up to 14 days'],
-    ['Top 80 traded items', 'Top 80 traded items', 'by coins traded'],
-  ];
-  const all = 'Up to 5 days (all four models)';
-  return `
-    <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
-      <thead><tr><th>Skill vs a flat price</th>${ids.map((id) => `<th class="num">${esc(modelName(id))}</th>`).join('')}</tr></thead>
-      <tbody>
-        ${skillRows.map(([label, bucket, note]) => metricRow(label, ids.map((id) => get(bucket, id, 'skill')), pct, true, note)).join('')}
-      </tbody>
-      <thead><tr><th>Other measures (up to 5 days, all four models)</th>${ids.map(() => '<th></th>').join('')}</tr></thead>
-      <tbody>
-        ${metricRow('Direction right', ids.map((id) => get(all, id, 'direction')), share, true, 'when it calls a move over 1%')}
-        ${metricRow('Direction right on big moves', ids.map((id) => get(all, id, 'bigDirection')), share, true, 'moves over 10%')}
-        ${metricRow('Typical error', ids.map((id) => get(all, id, 'mae')), share, false, 'mean distance from the real price')}
-        ${metricRow('Outcomes inside the band', ids.map((id) => get(all, id, 'band')), share, null, 'aim: about 50% – Saturn 1.0 has no comparable band')}
-        ${metricRow('Forecasts scored', ids.map((id) => get(all, id, 'n')), (v) => formatCompact(v), null)}
-      </tbody>
-    </table></div></div>`;
 }
 
 function inputsTable(inputs, ids) {
@@ -89,44 +232,41 @@ function inputsTable(inputs, ids) {
   return `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
       <thead><tr><th>Reads</th>${ids.map((id) => `<th class="num">${esc(modelName(id))}</th>`).join('')}</tr></thead>
-      <tbody>${inputs.map((r) => `<tr><td class="key">${esc(r.label)}</td>${ids.map((id) => `<td class="num">${cell(r.by[id])}</td>`).join('')}</tr>`).join('')}</tbody>
-    </table></div></div>`;
-}
-
-function trainingTable(models) {
-  const rows = [
-    ['Items', (t) => formatInt(t.items)],
-    ['Training examples', (t) => formatCompact(t.examples)],
-    ['History', (t) => `${esc(day(t.from))} – ${esc(day(t.to))}`],
-    ['Inputs', (t) => formatInt(t.inputs)],
-    ['Trees', (t) => `${formatInt(t.trees)}${t.sets > 1 ? ` in ${t.sets} sets` : ''}`],
-    ['Look-aheads learned', (t) => formatInt(t.lookaheads)],
-    ['Days of history', (t) => formatInt(historyDays(t))],
-    ['Examples per item', (t) => formatCompact(t.examples / t.items)],
-    ['Held-out examples', (t) => (t.testExamples ? formatCompact(t.testExamples) : '–')],
-    ['Parameters', (t) => formatCompact(t.parameters), 'a threshold per split, a value per leaf'],
-    ['Decision splits', (t) => formatCompact(t.splits)],
-    ['Leaves', (t) => formatCompact(t.leaves)],
-    ['Deepest path', (t) => `${formatInt(t.deepest)} splits`],
-    ['Average path', (t) => `${t.meanDepth} splits`, 'root to leaf'],
-    ['Decisions per forecast', (t) => formatCompact(t.decisionsPerForecast), 'both sides, every look-ahead'],
-    ['Model file', (t) => formatBytes(t.bytes)],
-    ['Learning rate', (t) => (t.params ? String(t.params.learningRate) : '–')],
-    ['Leaves per tree', (t) => (t.params ? formatInt(t.params.numLeaves) : '–')],
-    ['Fewest examples per leaf', (t) => (t.params ? formatInt(t.params.minDataInLeaf) : '–')],
-    ['Weight against Saturn 1.0', (t) => (t.blend !== null && t.blend !== undefined ? formatPct(t.blend, 0) : '–'), 'where both forecast'],
-    ['Training time', (t) => (t.trainSeconds ? duration(t.trainSeconds) : '–'), 'recorded from Faunus 3.1 on'],
-  ];
-  return `
-    <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
-      <thead><tr><th></th>${models.map((m) => `<th class="num">${esc(modelName(m.id))}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(([label, f, note]) => `<tr><td class="key">${label}${note ? `<span class="dimmer row-note">${esc(note)}</span>` : ''}</td>${models.map((m) => `<td class="num">${m.training ? f(m.training) : '<span class="dimmer">own history only</span>'}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tbody>${inputs.map((r) => `<tr><td class="key">${esc(r.label)}</td>${ids.map((id) => `<td class="num" data-label="${esc(modelName(id))}">${cell(r.by[id])}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div></div>`;
 }
 
 const historyDays = (t) => Math.round((t.to - t.from) / 86_400_000);
 const formatBytes = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} KB`);
 const duration = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)}h ${Math.round((sec % 3600) / 60)}m` : `${Math.round(sec / 60)}m`);
+
+function trainingTable(models) {
+  const rows = [
+    ['Items', (t) => formatInt(t.items)],
+    ['Training examples', (t) => formatCompact(t.examples)],
+    ['History', (t) => `${esc(day(t.from))} – ${esc(day(t.to))}`],
+    ['Days of history', (t) => formatInt(historyDays(t))],
+    ['Inputs', (t) => formatInt(t.inputs)],
+    ['Trees', (t) => `${formatInt(t.trees)}${t.sets > 1 ? ` in ${t.sets} sets` : ''}`],
+    ['Look-aheads learned', (t) => formatInt(t.lookaheads)],
+    ['Examples per item', (t) => formatCompact(t.examples / t.items)],
+    ['Held-out examples', (t) => (t.testExamples ? formatCompact(t.testExamples) : '–')],
+    ['Parameters', (t) => formatCompact(t.parameters), 'a threshold per split, a value per leaf'],
+    ['Decision splits', (t) => formatCompact(t.splits)],
+    ['Deepest path', (t) => `${formatInt(t.deepest)} splits`],
+    ['Decisions per forecast', (t) => formatCompact(t.decisionsPerForecast), 'both sides, every look-ahead'],
+    ['Model file', (t) => formatBytes(t.bytes)],
+    ['Learning rate', (t) => (t.params ? String(t.params.learningRate) : '–')],
+    ['Leaves per tree', (t) => (t.params ? formatInt(t.params.numLeaves) : '–')],
+    ['Weight against Saturn 1.0', (t) => (t.blend !== null && t.blend !== undefined ? formatPct(t.blend, 0) : '–'), 'all items; Faunus 3.2 on fits it per liquidity tier'],
+    ['Training time', (t) => (t.trainSeconds ? duration(t.trainSeconds) : '–'), 'recorded from Faunus 3.1 on'],
+  ];
+  return `
+    <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
+      <thead><tr><th></th>${models.map((m) => `<th class="num">${esc(modelName(m.id))}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(([label, f, note]) => `<tr><td class="key">${label}${note ? `<span class="dimmer row-note">${esc(note)}</span>` : ''}</td>${models.map((m) => `<td class="num" data-label="${esc(modelName(m.id))}">${m.training ? f(m.training) : '<span class="dimmer">own history only</span>'}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table></div></div>`;
+}
 
 /** The default model in a handful of big numbers. */
 function numbers(m) {
@@ -140,7 +280,7 @@ function numbers(m) {
       ${tile('Decisions per forecast', formatCompact(t.decisionsPerForecast), `${formatInt(t.trees)} trees at ${formatInt(t.lookaheads)} look-aheads, both sides`)}
       ${tile('Inputs', formatInt(t.inputs), 'price, book, flow, calendar, mayor')}
       ${tile('Deepest decision path', formatInt(t.deepest), `splits – ${t.meanDepth} on average`)}
-      ${tile('Model file', formatBytes(t.bytes), 'shipped inside the worker, run per request')}
+      ${tile('Model file', formatBytes(t.bytes), 'run by the worker for every forecast')}
     </div>`;
 }
 
@@ -153,14 +293,16 @@ const INPUT_NAMES = {
   termAge: 'mayor term so far', termLeft: 'mayor term left', evPress: 'event pressure ahead', evDelta: 'event change ahead',
   holT: 'holiday ahead', schT: 'school break ahead', hol0: 'holiday now', sch0: 'school break now', nextSign: 'next mayor', elNear: 'election close',
   dmax84: 'off the 3.5-day high', dmin84: 'off the 3.5-day low', ogap36: 'other side vs 36h', omom6: 'other side 6h move',
+  spH: 'hours to a special mayor',
 };
 const inputName = (n) => INPUT_NAMES[n] ?? (/^gap(\d+)$/.test(n) ? `vs ${n.slice(3)}h average` : /^mom(\d+)$/.test(n) ? `${n.slice(3)}h move` : n);
 
 /** For each learned model, the inputs its trees split on most. */
 function leansOn(models) {
   const learned = models.filter((m) => m.training && m.training.topInputs && m.training.topInputs.length);
+  if (!learned.length) return '<p class="dimmer" style="margin:0">None of the models picked has learned trees.</p>';
   return `
-    <div class="grid grid-3">${learned.map((m) => {
+    <div class="grid model-grid">${learned.map((m) => {
       const top = m.training.topInputs;
       const max = top[0].share;
       return `<div>
@@ -172,39 +314,26 @@ function leansOn(models) {
         </div>
       </div>`;
     }).join('')}</div>
-    <p class="dimmer" style="font-size:0.75rem;margin:0.8rem 0 0">Share of every decision split in the model that tests that input. Hover a name for its code.</p>`;
+    <p class="dimmer table-note">Share of every decision split in the model that tests that input. Hover a name for its code.</p>`;
 }
 
-function liveSection(live, at) {
-  if (!live || !live.summary || !live.summary.scored) {
-    return `<p class="dim" style="margin:0">The daily check only scores forecasts made after the default model's training data ends${live && live.trainedTo ? ` (${esc(formatLocalTime(live.trainedTo))})` : ''}, once their whole horizon has played out – the first scores appear a few days after a release.</p>`;
-  }
-  const m = live.summary;
-  const base = live.baseline && live.baseline.summary;
-  return `
-    <div class="grid grid-3">
-      <div class="stat"><span class="label">${esc(modelName(live.modelVersion))} skill</span><span class="value ${signClass(m.skill)}">${formatPctSigned(m.skill, 1)}</span><p class="note">vs a flat price, ${formatInt(m.scored)} runs</p></div>
-      ${base ? `<div class="stat"><span class="label">Saturn 1.0, same windows</span><span class="value ${signClass(base.skill)}">${formatPctSigned(base.skill, 1)}</span></div>` : ''}
-      <div class="stat"><span class="label">Direction right</span><span class="value">${formatPct(m.directionalAccuracy, 0)}</span></div>
-    </div>
-    <p class="dimmer" style="font-size:0.75rem;margin:0.6rem 0 0">Computed <span data-age="${at}">${esc(formatAge(at))}</span> by the worker's daily job.</p>`;
-}
+// --- Chart ---------------------------------------------------------------------------------------
 
-function drawChart(cmp, ids) {
-  const el = document.getElementById('horizon-chart');
-  if (!el || !window.Chart) return;
-  if (chart) chart.destroy();
-  const colours = modelColours();
-  const hours = cmp.byHorizon.map((r) => r.hours);
-  const label = (h) => (h < 48 ? `${h}h` : `${Math.round(h / 24 * 10) / 10}d`);
+function drawChart(sb) {
+  const el = document.getElementById('score-chart');
+  if (chart) { chart.destroy(); chart = null; }
+  if (!el || !window.Chart || !sb?.byHour?.length) return;
+  const ids = view.picked.filter((id) => sb.byHour.some((r) => r[id] !== null && r[id] !== undefined));
+  const style = seriesStyle(view.picked);
+  const label = (h) => (h < 48 ? `${h}h` : `${Math.round((h / 24) * 10) / 10}d`);
   chart = new window.Chart(el, {
     type: 'line',
     data: {
-      labels: hours.map(label),
+      labels: sb.byHour.map((r) => label(r.hours)),
       datasets: ids.map((id) => ({
         label: modelName(id),
-        data: cmp.byHorizon.map((r) => (r[id] === null || r[id] === undefined ? null : r[id] * 100)),
-        borderColor: colours[id], backgroundColor: colours[id],
+        data: sb.byHour.map((r) => (r[id] === null || r[id] === undefined ? null : r[id] * 100)),
+        borderColor: style[id].color, backgroundColor: style[id].color, borderDash: style[id].dash,
         borderWidth: id === payload.default ? 2.25 : 1.5, pointRadius: 2, tension: 0.2, spanGaps: false,
       })),
     },
@@ -223,48 +352,63 @@ function drawChart(cmp, ids) {
   });
 }
 
+// --- Page ----------------------------------------------------------------------------------------
+
 function render(d) {
   const ids = d.models.map((m) => m.id);
-  const cmp = d.comparison;
-  // headToHead from tools/sim/compare.py (the first two models it was given); older files had pred10VsPred9.
-  const h2h = cmp.headToHead ?? (cmp.pred10VsPred9 && { a: 'faunus-3.0', b: 'silvanus-2.1', ...cmp.pred10VsPred9 });
-  const tie = h2h && h2h.lo90 < 0 && h2h.hi90 > 0;
+  const picked = d.models.filter((m) => view.picked.includes(m.id));
+  const def = d.models.find((m) => m.isDefault);
   body.innerHTML = `
+    ${pickerHtml(d.models)}
+
+    <h2 class="section-heading">Live scoreboard</h2>
+    <div class="card" id="scoreboard">${scoreboardHtml(d)}</div>
+
+    <h2 class="section-heading">Release tests</h2>
+    <div class="card">${releaseHtml(d.comparison, ids.filter((id) => view.picked.includes(id)))}</div>
+
+    <h2 class="section-heading">The models</h2>
     <div class="grid model-grid">${d.models.map(card).join('')}</div>
 
-    ${(() => { const def = d.models.find((m) => m.isDefault); return def && def.training ? `<h2 class="section-heading">${esc(modelName(def.id))} by the numbers</h2><div class="card">${numbers(def)}</div>` : ''; })()}
-
-    <h2 class="section-heading">Head to head</h2>
-    <div class="card">
-      <p class="dim" style="margin:0 0 0.9rem;max-width:80ch">
-        Skill is how much smaller a model's total error was than simply assuming the price stays where
-        it is: +10% means 10% less error than that. ${esc(cmp.note)} The best value in each row is
-        marked.
-      </p>
-      ${benchmarks(cmp, ids)}
-      ${h2h ? `<p style="margin:0.9rem 0 0;max-width:80ch">${esc(modelName(h2h.a))} against ${esc(modelName(h2h.b))} over all ${formatCompact(cmp.rows)} shared forecasts: ${formatPctSigned(h2h.diff, 2)} of skill
-        (90% range ${formatPctSigned(h2h.lo90, 2)} to ${formatPctSigned(h2h.hi90, 2)}, resampled by day over ${h2h.days} days)${tie ? ' – a tie overall; they differ by how far ahead you look and by item, below.' : '.'}</p>` : ''}
-    </div>
-
-    <h2 class="section-heading">Skill by how far ahead</h2>
-    <div class="card">
-      <div class="chart-wrap" style="height:320px"><canvas id="horizon-chart"></canvas></div>
-      <p class="dimmer" style="font-size:0.75rem;margin:0.6rem 0 0">Saturn 1.0 is only scored up to 5 days. Very short look-aheads score low for every model: over 2 hours a price barely moves, so there is little error to remove.</p>
-    </div>
+    ${def && def.training ? `<h2 class="section-heading">${esc(modelName(def.id))} by the numbers</h2><div class="card">${numbers(def)}</div>` : ''}
 
     <h2 class="section-heading">What each model reads</h2>
-    <div class="card">${inputsTable(d.inputs, ids)}</div>
+    <div class="card">${picked.length ? inputsTable(d.inputs, picked.map((m) => m.id)) : '<p class="dimmer" style="margin:0">Pick a model above.</p>'}</div>
 
     <h2 class="section-heading">Training</h2>
-    <div class="card">${trainingTable(d.models)}</div>
+    <div class="card">${picked.length ? trainingTable(picked) : '<p class="dimmer" style="margin:0">Pick a model above.</p>'}</div>
 
     <h2 class="section-heading">What each model leans on most</h2>
-    <div class="card">${leansOn(d.models)}</div>
-
-    <h2 class="section-heading">Live check</h2>
-    <div class="card">${liveSection(d.live, d.liveComputedAt)}</div>`;
-  drawChart(cmp, ids);
+    <div class="card">${leansOn(picked)}</div>
+    ${d.scoreboard?.computedAt ? `<p class="dimmer table-note">Scoreboard updated ${esc(formatLocalTime(d.scoreboard.computedAt))}.</p>` : ''}`;
+  drawChart(d.scoreboard);
 }
+
+/** Re-draws only the scoreboard card (tier, same-days and pair changes), keeping scroll position. */
+function renderScoreboard() {
+  const el = document.getElementById('scoreboard');
+  if (!el) return;
+  el.innerHTML = scoreboardHtml(payload);
+  drawChart(payload.scoreboard);
+}
+
+body.addEventListener('click', (e) => {
+  const pick = e.target.closest('[data-pick]');
+  if (pick) {
+    const id = pick.dataset.pick;
+    view.picked = view.picked.includes(id) ? view.picked.filter((x) => x !== id) : payload.models.map((m) => m.id).filter((x) => x === id || view.picked.includes(x));
+    savePicked();
+    render(payload);
+    return;
+  }
+  const tier = e.target.closest('[data-tier]');
+  if (tier) { view.tier = tier.dataset.tier; renderScoreboard(); }
+});
+body.addEventListener('change', (e) => {
+  if (e.target.id === 'fair-days') { view.fair = e.target.checked; renderScoreboard(); }
+  if (e.target.id === 'h2h-a') { view.a = e.target.value; if (view.b === view.a) view.b = null; renderScoreboard(); }
+  if (e.target.id === 'h2h-b') { view.b = e.target.value; if (view.a === view.b) view.a = null; renderScoreboard(); }
+});
 
 async function load() {
   let res;
@@ -279,8 +423,9 @@ async function load() {
     return;
   }
   payload = res.body;
+  view.picked = loadPicked(payload.models.map((m) => m.id), payload.default);
   render(payload);
 }
 
-window.LucrumTheme.onChange(() => { if (payload) drawChart(payload.comparison, payload.models.map((m) => m.id)); });
+window.LucrumTheme.onChange(() => { if (payload) drawChart(payload.scoreboard); });
 load();
