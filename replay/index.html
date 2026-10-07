@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Replay – Lucrum</title>
+  <meta name="description" content="Lucrum – bazaar intelligence for Hypixel SkyBlock." />
+  <!-- Theme resolution must run before css/main.css paints, per docs/BRAND.md's theme section –
+       see js/theme.js's top-of-file comment for why this is a plain script, not a module. -->
+  <script src="../js/theme.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=JetBrains+Mono:wght@400..700&display=swap"
+    rel="stylesheet"
+  />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="../css/main.css" />
+  <link rel="stylesheet" href="../css/app.css" />
+
+</head>
+<body data-base="../">
+  <div class="topbar">
+    <div class="topbar-inner">
+      <a class="wordmark" href="../index.html"><span class="tick">&#9642;</span> Lucrum</a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="../market/">Market</a>
+        <a href="../signals/">Signals</a>
+        <a href="../plan/">Plan</a>
+        <a href="../replay/" aria-current="page">Replay</a>
+        <a href="../alerts/">Alerts</a>
+        <a href="../calendar/">Calendar</a>
+        <a href="../account/">Portfolio</a>
+        <a href="../status/">Status</a>
+        <a href="../models/">Models</a>
+      </nav>
+      <div class="topbar-actions">
+        <button class="search-trigger" id="search-trigger" type="button" aria-label="Find a bazaar item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+          <span class="search-label">Find an item</span>
+          <span class="kbd">&#8984;K</span>
+        </button>
+        <button class="icon-btn" id="theme-toggle" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="shell">
+    <main>
+      <div class="page-head">
+        <div>
+          <h1>Replay</h1>
+          <p class="sub">
+            Pick a moment in the bazaar's past and watch the model trade it as if it were live – seeing
+            only what had happened by then – with your capital and order slots, sped up. Buy orders fill
+            only as fast as the item actually traded, every sale pays the tax of the mayor in office, and
+            a trade that never reaches its target is sold at the market.
+          </p>
+        </div>
+      </div>
+
+      <div class="card replay-setup" id="replay-setup">
+        <div class="replay-fields">
+          <label class="field"><span class="label">Start</span><input class="input" id="r-start" type="datetime-local" step="3600" /></label>
+          <label class="field"><span class="label">Length</span>
+            <select class="input" id="r-days"><option value="1">1 day</option><option value="2">2 days</option><option value="3" selected>3 days</option><option value="7">7 days</option></select></label>
+          <label class="field"><span class="label">Capital</span><input class="input num" id="r-capital" inputmode="decimal" autocomplete="off" placeholder="e.g. 100m" /></label>
+          <label class="field"><span class="label">Bazaar Flipper</span>
+            <select class="input" id="r-flipper"><option value="0">None · 14 slots</option><option value="1">Level 1 · 21 slots</option><option value="2">Level 2 · 28 slots</option></select></label>
+          <label class="field"><span class="label">Model</span><select class="input" id="r-model"><option value="pred-10">pred-10</option></select></label>
+          <label class="field"><span class="label">Speed</span>
+            <select class="input" id="r-speed"><option value="0.5">1 day in 30 s</option><option value="1">1 day in 1 min</option><option value="2" selected>1 day in 2 min</option><option value="5">1 day in 5 min</option><option value="10">1 day in 10 min</option></select></label>
+        </div>
+        <div class="replay-actions">
+          <button class="btn btn-primary" id="r-go" type="button">Start replay</button>
+          <button class="btn" id="r-pause" type="button" hidden>Pause</button>
+          <span class="dim" id="r-note"></span>
+        </div>
+      </div>
+
+      <div id="replay-body" hidden>
+        <div class="card replay-clock">
+          <div>
+            <span class="label">Bazaar time</span>
+            <span class="value replay-time" id="r-clock">–</span>
+            <span class="dimmer" id="r-mayor"></span>
+          </div>
+          <div class="replay-progress" aria-hidden="true"><span id="r-bar"></span></div>
+          <span class="dim" id="r-status"></span>
+        </div>
+
+        <div class="grid grid-4 replay-stats" id="r-stats"></div>
+
+        <h2 class="section-heading">Worth over time</h2>
+        <div class="card"><div class="chart-wrap" style="height:260px"><canvas id="r-chart"></canvas></div></div>
+
+        <div class="replay-cols">
+          <div>
+            <h2 class="section-heading">On the books</h2>
+            <div class="card" id="r-open"></div>
+          </div>
+          <div>
+            <h2 class="section-heading">What it did</h2>
+            <div class="card replay-feed" id="r-feed"></div>
+          </div>
+        </div>
+
+        <h2 class="section-heading">Finished trades</h2>
+        <div class="card" id="r-trades"></div>
+        <p class="dimmer" style="font-size:0.75rem;margin:0.6rem 0 0;max-width:80ch">
+          Fills come from the stored order-book volume, credited at a quarter per hour to an order at the
+          top of the book, and assume nobody undercuts it – so they are on the generous side. The trader
+          only considers the 40 most-traded items of the three days before the start.
+        </p>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <span>Bazaar intelligence for Hypixel SkyBlock</span>
+      <a href="../link/">Link your account</a>
+      <a href="../status/">Worker status</a>
+      <a href="https://seyvault.github.io" rel="noopener">SeyVault</a>
+    </footer>
+  </div>
+
+  <script type="module" src="../js/replay.js"></script>
+</body>
+</html>

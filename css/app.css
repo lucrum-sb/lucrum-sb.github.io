@@ -619,6 +619,23 @@ table.ledger td.strong { color: var(--text); font-weight: 600; }
 table.ledger.bench td.best { color: var(--accent); font-weight: 600; }
 table.ledger .row-note { display: block; font-size: 0.7rem; margin-top: 0.1rem; }
 
-/* --- Collect page (js/collect.js) -------------------------------------------------------------- */
+/* --- Labelled form fields (Replay page) --------------------------------------------------------- */
 .field { display: flex; flex-direction: column; gap: 0.3rem; }
 .field .label { color: var(--text-3); font-family: var(--mono); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.08em; }
+
+/* --- Replay page (js/replay.js) ----------------------------------------------------------------- */
+.replay-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 0.8rem; }
+.replay-actions { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; margin-top: 1rem; }
+.replay-clock { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 1rem 0; }
+.replay-clock > div:first-child { display: flex; align-items: baseline; gap: 0.7rem; flex-wrap: wrap; }
+.replay-time { font-family: var(--mono); font-size: 1.4rem; color: var(--text); }
+.replay-progress { flex: 1; min-width: 8rem; height: 6px; border-radius: 3px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+.replay-progress > span { display: block; height: 100%; width: 0; background: var(--accent); box-shadow: var(--glow-accent); }
+.replay-stats { margin-bottom: 0.5rem; }
+.replay-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 0 1rem; }
+.replay-feed { max-height: 26rem; overflow-y: auto; font-size: 0.8rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.replay-line { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0.6rem; padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
+.replay-line:last-child { border-bottom: 0; }
+.replay-when { color: var(--text-3); font-family: var(--mono); font-size: 0.72rem; padding-top: 0.1rem; }
+.replay-closed { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+@media (max-width: 560px) { .replay-line { grid-template-columns: 1fr; gap: 0.1rem; } }
