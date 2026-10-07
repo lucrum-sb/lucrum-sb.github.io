@@ -77,7 +77,7 @@ const LINE_KEY = 'lucrum.forecastLine';
 let lineMode = (() => { try { return localStorage.getItem(LINE_KEY) === 'smooth' ? 'smooth' : 'jittery'; } catch (err) { return 'jittery'; } })();
 // Which forecast model draws the chart and the replays (worker quant/models.js), and which one, if
 // any, is drawn faintly beside it for comparison.
-let model = 'pred-10';
+let model = 'pred-3.0';
 let compareWith = '';
 let view = null; // { min, max } – the visible time window once the reader has zoomed or panned
 let backtestAt = null; // { from, body } – a replay drawn on the chart

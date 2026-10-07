@@ -17,7 +17,7 @@ function cssVar(name) {
 function modelColours(ids = payload ? payload.models.map((m) => m.id) : []) {
   const palette = [cssVar('--accent'), cssVar('--buy'), cssVar('--sell'), cssVar('--text-2'), cssVar('--text-3')];
   const out = {};
-  ids.forEach((id, k) => { out[id] = id === 'pred-7' ? cssVar('--text-3') : palette[Math.min(k, palette.length - 1)]; });
+  ids.forEach((id, k) => { out[id] = id === 'pred-1.0' ? cssVar('--text-3') : palette[Math.min(k, palette.length - 1)]; });
   return out;
 }
 
@@ -51,10 +51,10 @@ function metricRow(label, values, fmt, higher = true, note = '') {
 
 function benchmarks(cmp, ids) {
   const B = cmp.buckets;
-  // pred-7 is only scored up to 5 days, so a bucket that runs past that would compare it on easier
+  // pred-1.0 is only scored up to 5 days, so a bucket that runs past that would compare it on easier
   // forecasts than the others – it shows a dash there instead.
   const PARTIAL_FOR_PRED7 = new Set(['All look-aheads', 'Top 80 traded items']);
-  const get = (bucket, id, key) => (id === 'pred-7' && PARTIAL_FOR_PRED7.has(bucket) ? null : B[bucket]?.[id]?.[key] ?? null);
+  const get = (bucket, id, key) => (id === 'pred-1.0' && PARTIAL_FOR_PRED7.has(bucket) ? null : B[bucket]?.[id]?.[key] ?? null);
   const pct = (v) => formatPctSigned(v, 1);
   const share = (v) => formatPct(v, 1);
   const skillRows = [
@@ -78,7 +78,7 @@ function benchmarks(cmp, ids) {
         ${metricRow('Direction right', ids.map((id) => get(all, id, 'direction')), share, true, 'when it calls a move over 1%')}
         ${metricRow('Direction right on big moves', ids.map((id) => get(all, id, 'bigDirection')), share, true, 'moves over 10%')}
         ${metricRow('Typical error', ids.map((id) => get(all, id, 'mae')), share, false, 'mean distance from the real price')}
-        ${metricRow('Outcomes inside the band', ids.map((id) => get(all, id, 'band')), share, null, 'aim: about 50% – pred-7 has no comparable band')}
+        ${metricRow('Outcomes inside the band', ids.map((id) => get(all, id, 'band')), share, null, 'aim: about 50% – pred-1.0 has no comparable band')}
         ${metricRow('Forecasts scored', ids.map((id) => get(all, id, 'n')), (v) => formatCompact(v), null)}
       </tbody>
     </table></div></div>`;
@@ -114,8 +114,8 @@ function trainingTable(models) {
     ['Learning rate', (t) => (t.params ? String(t.params.learningRate) : '–')],
     ['Leaves per tree', (t) => (t.params ? formatInt(t.params.numLeaves) : '–')],
     ['Fewest examples per leaf', (t) => (t.params ? formatInt(t.params.minDataInLeaf) : '–')],
-    ['Weight against pred-7', (t) => (t.blend !== null && t.blend !== undefined ? formatPct(t.blend, 0) : '–'), 'where both forecast'],
-    ['Training time', (t) => (t.trainSeconds ? duration(t.trainSeconds) : '–'), 'recorded from pred-11 on'],
+    ['Weight against pred-1.0', (t) => (t.blend !== null && t.blend !== undefined ? formatPct(t.blend, 0) : '–'), 'where both forecast'],
+    ['Training time', (t) => (t.trainSeconds ? duration(t.trainSeconds) : '–'), 'recorded from pred-3.1 on'],
   ];
   return `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
@@ -184,7 +184,7 @@ function liveSection(live, at) {
   return `
     <div class="grid grid-3">
       <div class="stat"><span class="label">${esc(live.modelVersion)} skill</span><span class="value ${signClass(m.skill)}">${formatPctSigned(m.skill, 1)}</span><p class="note">vs a flat price, ${formatInt(m.scored)} runs</p></div>
-      ${base ? `<div class="stat"><span class="label">pred-7, same windows</span><span class="value ${signClass(base.skill)}">${formatPctSigned(base.skill, 1)}</span></div>` : ''}
+      ${base ? `<div class="stat"><span class="label">pred-1.0, same windows</span><span class="value ${signClass(base.skill)}">${formatPctSigned(base.skill, 1)}</span></div>` : ''}
       <div class="stat"><span class="label">Direction right</span><span class="value">${formatPct(m.directionalAccuracy, 0)}</span></div>
     </div>
     <p class="dimmer" style="font-size:0.75rem;margin:0.6rem 0 0">Computed <span data-age="${at}">${esc(formatAge(at))}</span> by the worker's daily job.</p>`;
@@ -227,7 +227,7 @@ function render(d) {
   const ids = d.models.map((m) => m.id);
   const cmp = d.comparison;
   // headToHead from tools/sim/compare.py (the first two models it was given); older files had pred10VsPred9.
-  const h2h = cmp.headToHead ?? (cmp.pred10VsPred9 && { a: 'pred-10', b: 'pred-9', ...cmp.pred10VsPred9 });
+  const h2h = cmp.headToHead ?? (cmp.pred10VsPred9 && { a: 'pred-3.0', b: 'pred-2.1', ...cmp.pred10VsPred9 });
   const tie = h2h && h2h.lo90 < 0 && h2h.hi90 > 0;
   body.innerHTML = `
     <div class="grid model-grid">${d.models.map(card).join('')}</div>
@@ -249,7 +249,7 @@ function render(d) {
     <h2 class="section-heading">Skill by how far ahead</h2>
     <div class="card">
       <div class="chart-wrap" style="height:320px"><canvas id="horizon-chart"></canvas></div>
-      <p class="dimmer" style="font-size:0.75rem;margin:0.6rem 0 0">pred-7 is only scored up to 5 days. Very short look-aheads score low for every model: over 2 hours a price barely moves, so there is little error to remove.</p>
+      <p class="dimmer" style="font-size:0.75rem;margin:0.6rem 0 0">pred-1.0 is only scored up to 5 days. Very short look-aheads score low for every model: over 2 hours a price barely moves, so there is little error to remove.</p>
     </div>
 
     <h2 class="section-heading">What each model reads</h2>
