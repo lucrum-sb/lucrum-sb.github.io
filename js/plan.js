@@ -67,8 +67,7 @@ function render(plan) {
     </div></div>
     <p class="dimmer" style="font-size:0.75rem;margin-top:0.6rem">
       A greedy packing of the worker's current signals, rebuilt every 30 seconds – a starting plan,
-      not an optimum. Exit prices on position trades are targets, not quotes. Advisory only: Lucrum
-      never places an order for you.
+      not an optimum. Exit prices on position trades are targets, not quotes.
     </p>`;
 }
 
