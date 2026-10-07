@@ -108,9 +108,10 @@
         <h2 class="section-heading">Finished trades</h2>
         <div class="card" id="r-trades"></div>
         <p class="dimmer" style="font-size:0.75rem;margin:0.6rem 0 0;max-width:80ch">
-          Fills come from the stored order-book volume, credited at a quarter per hour to an order at the
-          top of the book, and assume nobody undercuts it – so they are on the generous side. The trader
-          only considers the 40 most-traded items of the three days before the start.
+          An order at the top of the book is credited a quarter of the units that actually traded through
+          its side each hour – measured from 4 October 2026, estimated from the stored book before that –
+          and nobody is assumed to undercut it, so fills are still on the generous side. The trader only
+          considers the 40 most-traded items of the three days before the start.
         </p>
       </div>
     </main>
