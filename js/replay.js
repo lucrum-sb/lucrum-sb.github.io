@@ -3,11 +3,13 @@
 // chunks ahead of the playback clock and shows what had happened by that moment. Every time is the
 // reader's local time (CLAUDE.md rule 12).
 import { callWorker } from './api.js';
-import { formatCoins, formatLocalShort, formatPctSigned, itemLabel, esc, signClass } from './format.js';
+import { formatCoins as coinsExact, formatLocalShort, formatPctSigned, itemLabel, esc, signClass } from './format.js';
 import { itemHref } from './shell.js';
 import { getSettings, parseCoins, formatCoinsShort } from './settings.js';
 
 const HOUR = 3_600_000;
+/** Whole coins from 1,000 up – a tenth of a coin means nothing on a 100m worth – exact below. */
+const formatCoins = (n) => coinsExact(Number.isFinite(n) && Math.abs(n) >= 1000 ? Math.round(n) : n);
 const DAY = 24 * HOUR;
 const $ = (id) => document.getElementById(id);
 
