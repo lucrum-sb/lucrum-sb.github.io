@@ -5,6 +5,7 @@
 // is called a tie, and a model that loses somewhere says where. Built to stay readable with many
 // models: models are rows in the comparisons, and the wide tables scroll inside their card.
 import { callWorker } from './api.js';
+import './shell.js'; // the header: theme toggle, search, table labels on phones
 import { renderErrorState, classifyFailure } from './errors.js';
 import { formatInt, formatCompact, formatLocalTime, formatPct, formatPctSigned, signClass, modelName, esc } from './format.js';
 
@@ -17,10 +18,6 @@ const view = { picked: [], tier: 'all', fair: true, a: null, b: null };
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
-
-// Names before the Roman ones, as older release-test files still carry them.
-const OLD_IDS = { 'pred-7': 'saturn-1.0', 'pred-8': 'silvanus-2.0', 'pred-9': 'silvanus-2.1', 'pred-10': 'faunus-3.0', 'pred-11a': 'faunus-3.1' };
-const canon = (id) => OLD_IDS[id] ?? id;
 
 /** A colour (and, past the fifth, a dash) per picked model, by position. */
 function seriesStyle(ids) {
@@ -40,17 +37,20 @@ const pct = (v) => (v === null || v === undefined ? '–' : formatPctSigned(v, 1
 
 // --- Which models are compared -------------------------------------------------------------------
 
-function loadPicked(ids, def) {
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(PICK_KEY) || 'null'); } catch (err) { saved = null; }
-  const kept = Array.isArray(saved) ? saved.filter((id) => ids.includes(id)) : [];
-  if (kept.length) return kept;
-  // First visit: the default, the newest few, and Saturn 1.0 as the baseline.
-  return [...new Set([def, ...ids.slice(0, 4), 'saturn-1.0'].filter((id) => ids.includes(id)))];
+function loadPicked(ids) {
+  const read = (key) => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(v) ? v : null; } catch (err) { return null; } };
+  const saved = read(PICK_KEY);
+  if (!saved) return ids.slice(); // first visit: every model
+  // Models published since the last visit are added, so nothing new stays hidden.
+  const known = read(`${PICK_KEY}.known`) ?? ids;
+  return ids.filter((id) => saved.includes(id) || !known.includes(id));
 }
 
 function savePicked() {
-  try { localStorage.setItem(PICK_KEY, JSON.stringify(view.picked)); } catch (err) { /* no persistence available */ }
+  try {
+    localStorage.setItem(PICK_KEY, JSON.stringify(view.picked));
+    localStorage.setItem(`${PICK_KEY}.known`, JSON.stringify(payload.models.map((m) => m.id)));
+  } catch (err) { /* no persistence available */ }
 }
 
 function pickerHtml(models) {
@@ -190,22 +190,20 @@ function scoreboardHtml(d) {
 
 // --- The release tests ---------------------------------------------------------------------------
 
-/** Each model's held-out test at release: tools/sim/compare.py's file, rows = models. */
-function releaseHtml(cmp, ids) {
-  if (!cmp?.buckets) return '<p class="dimmer" style="margin:0">No release test shipped with this build.</p>';
-  const cols = Object.keys(cmp.buckets);
-  const present = new Set();
-  for (const b of cols) for (const id of Object.keys(cmp.buckets[b] ?? {})) present.add(id);
-  const rows = [...present].filter((id) => ids.includes(canon(id)));
-  if (!rows.length) return '<p class="dimmer" style="margin:0">None of the models picked above is in the release test that shipped with this build.</p>';
-  const get = (b, id) => cmp.buckets[b]?.[id]?.skill ?? null;
-  const best = Object.fromEntries(cols.map((b) => { const v = rows.map((id) => get(b, id)).filter((x) => x !== null); return [b, v.length > 1 ? Math.max(...v) : null]; }));
+/** Each model's own held-out test at release (its file's holdout report), one row per model. */
+function releaseHtml(models) {
+  const cols = [['upTo2d', 'Up to 2 days'], ['upTo5d', 'Up to 5 days'], ['over5d', 'Over 5 days'], ['top5d', 'Top 80 items, up to 5 days'], ['direction', 'Direction right']];
+  const rows = models.filter((m) => m.training?.holdout);
+  const without = models.filter((m) => !m.training?.holdout);
+  if (!rows.length) return '<p class="dimmer" style="margin:0">None of the models picked above has a release test – Saturn 1.0 has no learned part to test.</p>';
+  const fmt = (k, v) => (v === null || v === undefined ? '–' : k === 'direction' ? formatPct(v, 0) : pct(v));
   return `
-    <p class="dim card-lede">The test each release passed before going live: ${esc(cmp.note)} Models released at different times were tested on different months and data, so use the live scoreboard above to compare them.</p>
+    <p class="dim card-lede">The test each release passed before going live: trained on everything up to a cut-off, then scored on the 28 days after it, which it had never seen. Each model was tested on its own month and its own items – Faunus 3.1 on every bazaar item, the earlier ones on the most-traded 271 – so these rows are not a race: the live scoreboard above is.</p>
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
-      <thead><tr><th>Model</th>${cols.map((b) => `<th class="num">${esc(b)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map((id) => `<tr><td class="key">${esc(modelName(canon(id)))}</td>${cols.map((b) => { const v = get(b, id); return `<td class="num${v !== null && v === best[b] ? ' best' : ''}" data-label="${esc(b)}">${pct(v)}</td>`; }).join('')}</tr>`).join('')}</tbody>
-    </table></div></div>`;
+      <thead><tr><th>Model</th>${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Tested on</th></tr></thead>
+      <tbody>${rows.map((m) => { const h = m.training.holdout; return `<tr><td class="key">${esc(modelName(m.id))}</td>${cols.map(([k, label]) => `<td class="num ${k === 'direction' ? '' : signClass(h[k] ?? 0)}" data-label="${label}">${fmt(k, h[k])}</td>`).join('')}<td class="num dimmer" data-label="Tested on">${m.training.items ? `${formatInt(m.training.items)} items` : '–'}</td></tr>`; }).join('')}</tbody>
+    </table></div></div>
+    ${without.length ? `<p class="dimmer table-note">No release test: ${without.map((m) => esc(modelName(m.id))).join(', ')}.</p>` : ''}`;
 }
 
 // --- Model cards and the detail tables -----------------------------------------------------------
@@ -355,7 +353,6 @@ function drawChart(sb) {
 // --- Page ----------------------------------------------------------------------------------------
 
 function render(d) {
-  const ids = d.models.map((m) => m.id);
   const picked = d.models.filter((m) => view.picked.includes(m.id));
   const def = d.models.find((m) => m.isDefault);
   body.innerHTML = `
@@ -365,7 +362,7 @@ function render(d) {
     <div class="card" id="scoreboard">${scoreboardHtml(d)}</div>
 
     <h2 class="section-heading">Release tests</h2>
-    <div class="card">${releaseHtml(d.comparison, ids.filter((id) => view.picked.includes(id)))}</div>
+    <div class="card">${releaseHtml(picked)}</div>
 
     <h2 class="section-heading">The models</h2>
     <div class="grid model-grid">${d.models.map(card).join('')}</div>
@@ -423,7 +420,7 @@ async function load() {
     return;
   }
   payload = res.body;
-  view.picked = loadPicked(payload.models.map((m) => m.id), payload.default);
+  view.picked = loadPicked(payload.models.map((m) => m.id));
   render(payload);
 }
 
