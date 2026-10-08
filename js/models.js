@@ -34,12 +34,10 @@ function seriesStyle(ids) {
 const day = (ts) => (ts ? new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '–');
 const shortDay = (ts) => (ts ? new Date(ts).toLocaleDateString(undefined, { year: '2-digit', month: 'short', day: 'numeric' }) : '–');
 const pct = (v) => (v === null || v === undefined ? '–' : formatPctSigned(v, 1));
-/** The best of `vals` when exactly one value holds it – a tie marks nothing, so a mark always means one winner. */
-const soleMax = (vals) => {
+/** The best of `vals` (ties all marked), or null with fewer than two values to compare. */
+const bestOf = (vals) => {
   const ok = vals.filter((v) => Number.isFinite(v));
-  if (ok.length < 2) return null;
-  const top = Math.max(...ok);
-  return ok.filter((v) => v === top).length === 1 ? top : null;
+  return ok.length < 2 ? null : Math.max(...ok);
 };
 
 // --- Which models are compared -------------------------------------------------------------------
@@ -141,7 +139,7 @@ function scoreboardHtml(d) {
   const { days, sums } = aggregate(sb, inView, view.tier, view.fair);
   const notLive = ids.filter((id) => !live.includes(id));
   const order = [...inView].sort((x, y) => (skillOf(sums[y].all) ?? -9) - (skillOf(sums[x].all) ?? -9));
-  const best = Object.fromEntries(BUCKETS.map(([b]) => [b, soleMax(order.map((id) => skillOf(sums[id][b])))]));
+  const best = Object.fromEntries(BUCKETS.map(([b]) => [b, bestOf(order.map((id) => skillOf(sums[id][b])))]));
   const since = Object.fromEntries((sb.models ?? []).map((m) => [m.id, m.since]));
   const rows = order.map((id) => {
     const s = sums[id];
@@ -172,7 +170,7 @@ function scoreboardHtml(d) {
       <thead><tr><th>Model</th>${BUCKETS.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Direction</th><th class="num">Scored</th><th class="num">Since</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div></div>
-    <p class="dimmer table-note">${view.fair ? `${formatInt(days.length)} day${days.length === 1 ? '' : 's'} all shown were scored (${span})` : 'Since each went live – periods differ'}. Blue: sole best. Direction: calls of a move over 1% that got the direction right.</p>`
+    <p class="dimmer table-note">${view.fair ? `${formatInt(days.length)} day${days.length === 1 ? '' : 's'} all shown were scored (${span})` : 'Since each went live – periods differ'}. Blue: best. Direction: calls of a move over 1% that got the direction right.</p>`
     : '<p class="dimmer" style="margin:0">None of the models picked above has been scored yet.</p>'}
     ${notLive.length ? `<p class="dimmer table-note">Joining at the next round: ${notLive.map((id) => esc(modelName(id))).join(', ')}.</p>` : ''}
     ${inView.length > 1 ? `
@@ -206,10 +204,10 @@ function releaseHtml(models) {
   const best = {};
   for (const m of rows) {
     const group = rows.filter((o) => testOf(o) === testOf(m));
-    best[m.id] = Object.fromEntries(cols.map(([k]) => [k, soleMax(group.map((o) => o.training.holdout[k]))]));
+    best[m.id] = Object.fromEntries(cols.map(([k]) => [k, bestOf(group.map((o) => o.training.holdout[k]))]));
   }
   return `
-    <p class="dim card-lede">Trained up to a cut-off, scored on the 28 unseen days after it. Faunus 3.1 on are tested on every item, earlier models on the top 271, so blue marks the sole best within each group; the scoreboard compares across them.</p>
+    <p class="dim card-lede">Trained up to a cut-off, scored on the 28 unseen days after it. Faunus 3.1 on are tested on every item, earlier models on the top 271, so blue marks the best within each group; the scoreboard compares across them.</p>
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
       <thead><tr><th>Model</th>${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Items</th></tr></thead>
       <tbody>${rows.map((m) => { const h = m.training.holdout; return `<tr><td class="key">${esc(modelName(m.id))}</td>${cols.map(([k, label]) => `<td class="num ${k === 'direction' ? '' : signClass(h[k] ?? 0)}${Number.isFinite(h[k]) && h[k] === best[m.id][k] ? ' best' : ''}" data-label="${label}">${fmt(k, h[k])}</td>`).join('')}<td class="num dimmer" data-label="Items">${m.training.items ? formatInt(m.training.items) : '–'}</td></tr>`; }).join('')}</tbody>
@@ -274,8 +272,8 @@ function trainingTable(models) {
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
       <thead><tr><th></th>${models.map((m) => `<th class="num">${esc(modelName(m.id))}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(([label, f, note, more]) => {
-        // Rows where more is better mark the sole most, as the scoreboard marks the best.
-        const top = more ? soleMax(models.filter((m) => m.training).map((m) => more(m.training)).filter((v) => v > 0)) : null;
+        // Rows where more is better mark the most, as the scoreboard marks the best.
+        const top = more ? bestOf(models.filter((m) => m.training).map((m) => more(m.training)).filter((v) => v > 0)) : null;
         return `<tr><td class="key">${label}${note ? `<span class="dimmer row-note">${esc(note)}</span>` : ''}</td>${models.map((m) => `<td class="num${top !== null && m.training && more(m.training) === top ? ' best' : ''}" data-label="${esc(modelName(m.id))}">${m.training ? f(m.training) : '<span class="dimmer">–</span>'}</td>`).join('')}</tr>`;
       }).join('')}</tbody>
     </table></div></div>`;
