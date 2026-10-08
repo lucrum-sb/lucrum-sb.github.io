@@ -197,11 +197,23 @@ function releaseHtml(models) {
   const without = models.filter((m) => !m.training?.holdout);
   if (!rows.length) return '<p class="dimmer" style="margin:0">None of the models picked above has a release test – Saturn 1.0 has no learned part to test.</p>';
   const fmt = (k, v) => (v === null || v === undefined ? '–' : k === 'direction' ? formatPct(v, 0) : pct(v));
+  // Higher is better in every column; the best is marked as on the scoreboard – but only among
+  // models that sat the same test (same items, same held-out month), since a harder test is not a
+  // worse model: Faunus 3.0's 271 liquid items would otherwise outshine every all-item model.
+  const testOf = (m) => `${m.training.items}:${m.training.testExamples ?? ''}`;
+  const best = {};
+  for (const m of rows) {
+    const group = rows.filter((o) => testOf(o) === testOf(m));
+    best[m.id] = Object.fromEntries(cols.map(([k]) => {
+      const vals = group.map((o) => o.training.holdout[k]).filter((v) => Number.isFinite(v));
+      return [k, group.length > 1 && vals.length ? Math.max(...vals) : null];
+    }));
+  }
   return `
-    <p class="dim card-lede">The test each release passed before going live: trained on everything up to a cut-off, then scored on the 28 days after it, which it had never seen. Each model was tested on its own month and its own items – Faunus 3.1 on every bazaar item, the earlier ones on the most-traded 271 – so these rows are not a race: the live scoreboard above is.</p>
+    <p class="dim card-lede">The test each release passed before going live: trained on everything up to a cut-off, then scored on the 28 days after it, which it had never seen. Each model was tested on its own month and its own items – Faunus 3.1 and 3.2 on every bazaar item, the earlier ones on the most-traded 271 – so the best in each column is marked only among models that sat the same test, and the race between the two groups is the live scoreboard above.</p>
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
       <thead><tr><th>Model</th>${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Tested on</th></tr></thead>
-      <tbody>${rows.map((m) => { const h = m.training.holdout; return `<tr><td class="key">${esc(modelName(m.id))}</td>${cols.map(([k, label]) => `<td class="num ${k === 'direction' ? '' : signClass(h[k] ?? 0)}" data-label="${label}">${fmt(k, h[k])}</td>`).join('')}<td class="num dimmer" data-label="Tested on">${m.training.items ? `${formatInt(m.training.items)} items` : '–'}</td></tr>`; }).join('')}</tbody>
+      <tbody>${rows.map((m) => { const h = m.training.holdout; return `<tr><td class="key">${esc(modelName(m.id))}</td>${cols.map(([k, label]) => `<td class="num ${k === 'direction' ? '' : signClass(h[k] ?? 0)}${Number.isFinite(h[k]) && h[k] === best[m.id][k] ? ' best' : ''}" data-label="${label}">${fmt(k, h[k])}</td>`).join('')}<td class="num dimmer" data-label="Tested on">${m.training.items ? `${formatInt(m.training.items)} items` : '–'}</td></tr>`; }).join('')}</tbody>
     </table></div></div>
     ${without.length ? `<p class="dimmer table-note">No release test: ${without.map((m) => esc(modelName(m.id))).join(', ')}.</p>` : ''}`;
 }
@@ -240,15 +252,15 @@ const duration = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)}h ${Math.roun
 
 function trainingTable(models) {
   const rows = [
-    ['Items', (t) => formatInt(t.items)],
-    ['Training examples', (t) => formatCompact(t.examples)],
+    ['Items', (t) => formatInt(t.items), null, (t) => t.items],
+    ['Training examples', (t) => formatCompact(t.examples), null, (t) => t.examples],
     ['History', (t) => `${esc(day(t.from))} – ${esc(day(t.to))}`],
-    ['Days of history', (t) => formatInt(historyDays(t))],
-    ['Inputs', (t) => formatInt(t.inputs)],
+    ['Days of history', (t) => formatInt(historyDays(t)), null, historyDays],
+    ['Inputs', (t) => formatInt(t.inputs), null, (t) => t.inputs],
     ['Trees', (t) => `${formatInt(t.trees)}${t.sets > 1 ? ` in ${t.sets} sets` : ''}`],
-    ['Look-aheads learned', (t) => formatInt(t.lookaheads)],
-    ['Examples per item', (t) => formatCompact(t.examples / t.items)],
-    ['Held-out examples', (t) => (t.testExamples ? formatCompact(t.testExamples) : '–')],
+    ['Look-aheads learned', (t) => formatInt(t.lookaheads), null, (t) => t.lookaheads],
+    ['Examples per item', (t) => formatCompact(t.examples / t.items), null, (t) => t.examples / t.items],
+    ['Held-out examples', (t) => (t.testExamples ? formatCompact(t.testExamples) : '–'), null, (t) => t.testExamples],
     ['Parameters', (t) => formatCompact(t.parameters), 'a threshold per split, a value per leaf'],
     ['Decision splits', (t) => formatCompact(t.splits)],
     ['Deepest path', (t) => `${formatInt(t.deepest)} splits`],
@@ -262,7 +274,12 @@ function trainingTable(models) {
   return `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
       <thead><tr><th></th>${models.map((m) => `<th class="num">${esc(modelName(m.id))}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(([label, f, note]) => `<tr><td class="key">${label}${note ? `<span class="dimmer row-note">${esc(note)}</span>` : ''}</td>${models.map((m) => `<td class="num" data-label="${esc(modelName(m.id))}">${m.training ? f(m.training) : '<span class="dimmer">own history only</span>'}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tbody>${rows.map(([label, f, note, more]) => {
+        // Rows where more is better mark the most, as the scoreboard marks the best.
+        const vals = more ? models.filter((m) => m.training).map((m) => more(m.training)).filter((v) => Number.isFinite(v) && v > 0) : [];
+        const top = vals.length > 1 ? Math.max(...vals) : null;
+        return `<tr><td class="key">${label}${note ? `<span class="dimmer row-note">${esc(note)}</span>` : ''}</td>${models.map((m) => `<td class="num${top !== null && m.training && more(m.training) === top ? ' best' : ''}" data-label="${esc(modelName(m.id))}">${m.training ? f(m.training) : '<span class="dimmer">own history only</span>'}</td>`).join('')}</tr>`;
+      }).join('')}</tbody>
     </table></div></div>`;
 }
 

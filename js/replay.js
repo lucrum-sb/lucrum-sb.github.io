@@ -290,9 +290,14 @@ function render(r) {
   const mayor = r.mayors.find((m) => m.termStart <= r.clock && r.clock < m.termEnd);
   $('r-mayor').textContent = mayor?.name ? `Mayor ${mayor.name}` : '';
   const failed = r.lanes.filter((l) => l.error);
+  // The waiting note only shows after a second of real waiting: a clock that catches up with the
+  // data for a moment between chunks would otherwise flash it on and off every few frames.
+  const waiting = !done && r.clock >= loadedTo(r) - 1 && r.lanes.some((l) => l.fetching);
+  if (!waiting) r.waitSince = null;
+  else r.waitSince ??= now;
   $('r-status').textContent = !live(r).length ? failed[0].error
     : done ? 'Finished.'
-    : r.clock >= loadedTo(r) - 1 && r.lanes.some((l) => l.fetching) ? waitingText(r)
+    : waiting && now - r.waitSince > 1000 ? waitingText(r)
     : r.playing ? '' : 'Paused.';
   if (done) { $('r-pause').hidden = true; $('r-skip').hidden = true; }
 

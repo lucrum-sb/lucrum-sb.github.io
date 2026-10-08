@@ -616,7 +616,7 @@ table.ledger td.strong { color: var(--text); font-weight: 600; }
 .model-notes dd { margin: 0; color: var(--text-2); }
 .chip { font-family: var(--mono); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.15rem 0.45rem; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); color: var(--text-2); }
 .chip-accent { border-color: var(--accent); color: var(--accent); }
-table.ledger.bench td.best { color: var(--accent); font-weight: 600; }
+table.ledger td.best { color: var(--accent); font-weight: 600; }
 table.ledger .row-note { display: block; font-size: 0.7rem; margin-top: 0.1rem; }
 /* Which models are compared: a wrapping row, so any number of models fits on any width. */
 .model-picker { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; margin: 0 0 0.5rem; }
@@ -644,6 +644,8 @@ table.ledger .row-note { display: block; font-size: 0.7rem; margin-top: 0.1rem; 
 .replay-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 0.8rem; }
 .replay-actions { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; margin-top: 1rem; }
 .replay-clock { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 1rem 0; }
+/* The status line keeps its height, so a waiting note coming and going never moves the page. */
+#r-status { display: block; flex-basis: 100%; min-height: 2.6em; line-height: 1.3; }
 .replay-clock > div:first-child { display: flex; align-items: baseline; gap: 0.7rem; flex-wrap: wrap; }
 .replay-time { font-family: var(--mono); font-size: 1.4rem; color: var(--text); }
 .replay-progress { flex: 1; min-width: 8rem; height: 6px; border-radius: 3px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
