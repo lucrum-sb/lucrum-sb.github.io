@@ -221,12 +221,28 @@ async function fetchChunk(r, l) {
   } finally {
     l.fetching = false;
   }
+  // Straight on to the next chunk if it is due – not via a frame or a timer, which a background
+  // tab pauses or slows.
+  if (!r.stopped) pump(r);
 }
 
 // --- Playback ----------------------------------------------------------------------------------
 
+// A browser stops animation frames in a background tab and slows its timers to about one a
+// minute after a few minutes, so the replay is driven two ways: frames draw it while the tab is in
+// view, and a once-a-second timer moves the clock while it is not. Loading never waits on either:
+// each chunk that arrives asks for the next one itself, and in a hidden tab every model keeps
+// loading to the end – coming back finds the run loaded, not stalled where it was left.
 function frame(r, now) {
   if (r.stopped) return;
+  advance(r, now);
+  render(r);
+  requestAnimationFrame((t) => frame(r, t));
+}
+setInterval(() => { if (document.hidden && run && !run.stopped) advance(run, performance.now()); }, 1000);
+
+/** Moves the clock by the real time since the last call, then folds in what it has reached. */
+function advance(r, now) {
   const dt = now - r.lastFrame;
   r.lastFrame = now;
   if (r.playing && r.clock < r.end && live(r).length) {
@@ -234,14 +250,16 @@ function frame(r, now) {
     const step = r.minPerDay > 0 ? dt * (DAY / (r.minPerDay * 60_000)) : Infinity;
     r.clock = Math.min(r.clock + step, loadedTo(r), r.end);
   }
-  // Ask for the next chunk well before the clock reaches the end of what is loaded – every lane
-  // after the first waits for the item list the first one fixes.
-  for (const l of r.lanes) {
-    if (!l.fetching && !l.error && l.next < r.end && l.loadedTo - r.clock < 18 * HOUR) fetchChunk(r, l);
-  }
+  pump(r);
   for (const l of r.lanes) apply(r, l);
-  render(r);
-  requestAnimationFrame((t) => frame(r, t));
+}
+
+/** Asks for each model's next chunk well before the clock reaches the end of what it has loaded –
+ * or, in a hidden tab, straight away, all the way to the end. */
+function pump(r) {
+  for (const l of r.lanes) {
+    if (!l.fetching && !l.error && l.next < r.end && (document.hidden || l.loadedTo - r.clock < 18 * HOUR)) fetchChunk(r, l);
+  }
 }
 
 /** Fold every event up to the clock into a lane's open books, feed and finished trades. */
