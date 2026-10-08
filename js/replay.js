@@ -174,6 +174,9 @@ const loadedTo = (r) => Math.min(...live(r).map((l) => l.loadedTo), r.end);
 
 // --- Data --------------------------------------------------------------------------------------
 
+/** A chunk whose forecasts are not made yet takes ~10–40 s; nothing healthy takes this long. */
+const REQUEST_TIMEOUT_MS = 90_000;
+
 async function fetchChunk(r, l) {
   if (l.fetching || l.next >= r.end || r.stopped) return;
   l.fetching = true;
@@ -184,12 +187,18 @@ async function fetchChunk(r, l) {
   try {
     // A busy or redeploying worker fails a request now and then: try twice more before giving up.
     let res;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try { res = await callWorker('/replay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
-      catch (err) { res = null; }
+    // A request is given up after REQUEST_TIMEOUT_MS: one cut off without an error (a deploy mid-
+    // request, a dropped connection) would otherwise hold its model – and the clock – forever.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        res = await callWorker('/replay', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+      } catch (err) { res = null; }
       if (r.stopped) return;
       if (res && res.status < 500) break;
-      if (attempt < 2) await new Promise((ok) => setTimeout(ok, 3000 * (attempt + 1)));
+      if (attempt < 3) await new Promise((ok) => setTimeout(ok, 3000 * (attempt + 1)));
     }
     if (!res) throw new Error('no response');
     if (res.status !== 200) {
