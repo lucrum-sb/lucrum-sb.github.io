@@ -136,8 +136,16 @@ async function fetchChunk(r, l) {
     ? { from: l.next, hours, state: l.state, universe: r.universe, model: l.model }
     : { from: l.next, hours, capital: r.capital, flipper: r.flipper, model: l.model, ...(r.universe ? { universe: r.universe } : {}) };
   try {
-    const res = await callWorker('/replay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    if (r.stopped) return;
+    // A busy or redeploying worker fails a request now and then: try twice more before giving up.
+    let res;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { res = await callWorker('/replay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
+      catch (err) { res = null; }
+      if (r.stopped) return;
+      if (res && res.status < 500) break;
+      if (attempt < 2) await new Promise((ok) => setTimeout(ok, 3000 * (attempt + 1)));
+    }
+    if (!res) throw new Error('no response');
     if (res.status !== 200) {
       l.error = res.body?.message || `The worker said ${res.status}.`;
       return;
@@ -171,7 +179,9 @@ function frame(r, now) {
   // Ask for the next chunk well before the clock reaches the end of what is loaded – every lane
   // after the first waits for the item list the first one fixes.
   for (const l of r.lanes) {
-    if (l !== r.lanes[0] && !r.universe) continue;
+    // A failed first lane never fixes the list – the others then pick it themselves (the same
+    // most-traded ranking), rather than waiting for it forever.
+    if (l !== r.lanes[0] && !r.universe && !r.lanes[0].error) continue;
     if (!l.fetching && !l.error && l.next < r.end && l.loadedTo - r.clock < 18 * HOUR) fetchChunk(r, l);
   }
   for (const l of r.lanes) apply(r, l);
