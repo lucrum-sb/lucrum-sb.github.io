@@ -6,6 +6,7 @@
 // length are separate choices, the window is zoomable and pannable, and a click on the past draws a
 // backtest from there – see docs/CONTRACTS.md's chart window contract for what differs from the mod.
 import { callWorker, WorkerUnreachableError } from './api.js';
+import { computeFor } from './compute.js';
 import { renderErrorState, classifyFailure, failureText } from './errors.js';
 import { loadSnapshot } from './catalog.js';
 import { mountStatusStrip, itemHref } from './shell.js';
@@ -773,7 +774,7 @@ async function runBacktestAt(t) {
   if (btn) { btn.disabled = true; btn.textContent = 'Running…'; }
   if (note) note.textContent = `Replaying the forecast from ${formatLocalTime(from)}…`;
   try {
-    const { status, body } = await callWorker(`/backtest?item=${encodeURIComponent(itemId)}&from=${from}&to=${to}&range=${fc}&model=${model}`);
+    const { status, body } = await callWorker(`/backtest?item=${encodeURIComponent(itemId)}&from=${from}&to=${to}&range=${fc}&model=${model}`, { compute: computeFor(model) });
     if (status !== 200) {
       const kind = classifyFailure(null, body) || 'unknown';
       if (note) note.textContent = failureText(kind, { item: itemId, range: fc });
@@ -783,7 +784,7 @@ async function runBacktestAt(t) {
     let other = null;
     if (compareWith && compareWith !== model) {
       try {
-        const res = await callWorker(`/backtest?item=${encodeURIComponent(itemId)}&from=${from}&to=${to}&range=${fc}&model=${compareWith}`);
+        const res = await callWorker(`/backtest?item=${encodeURIComponent(itemId)}&from=${from}&to=${to}&range=${fc}&model=${compareWith}`, { compute: computeFor(compareWith) });
         if (res.status === 200) other = res.body;
       } catch (err) { other = null; }
     }
@@ -850,7 +851,7 @@ function chartShell() {
 async function loadCompare() {
   if (!compareWith || compareWith === model) return null;
   try {
-    const res = await callWorker(`/predict?item=${encodeURIComponent(itemId)}&range=${fc}&model=${compareWith}`);
+    const res = await callWorker(`/predict?item=${encodeURIComponent(itemId)}&range=${fc}&model=${compareWith}`, { compute: computeFor(compareWith) });
     return res.status === 200 ? res.body : null;
   } catch (err) {
     return null;
@@ -867,7 +868,7 @@ async function loadChart() {
   try {
     [historyRes, predictRes] = await Promise.all([
       callWorker(`/history?item=${encodeURIComponent(itemId)}&range=${range}`),
-      callWorker(`/predict?item=${encodeURIComponent(itemId)}&range=${fc}&model=${model}`),
+      callWorker(`/predict?item=${encodeURIComponent(itemId)}&range=${fc}&model=${model}`, { compute: computeFor(model) }),
     ]);
   } catch (err) {
     if (err instanceof WorkerUnreachableError) {

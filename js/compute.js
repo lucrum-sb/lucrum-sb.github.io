@@ -31,6 +31,9 @@ function write(value) {
 let alive = false; // a Lucrum worker in PC mode answered the last probe
 let button = null;
 
+/** The kind of work a request for `model` is: Janus's models may run on the PC. */
+export const computeFor = (model) => (/^janus-/.test(model ?? '') ? 'janus' : undefined);
+
 /** The PC worker's origin when a request of `kind` should go there right now, else null. */
 export function pcOriginFor(kind) {
   return PC_KINDS.has(kind) && alive && read() === 'pc' ? PC_ORIGIN : null;

@@ -8,6 +8,7 @@
 // handed to the others – so the chart and the summary compare like with like. The clock only moves
 // as far as every lane has loaded.
 import { callWorker } from './api.js';
+import { computeFor, pcOriginFor } from './compute.js';
 import { formatCoins as coinsExact, formatLocalShort, formatPctSigned, itemLabel, modelName, esc, signClass } from './format.js';
 import { itemHref } from './shell.js';
 import { getSettings, parseCoins, formatCoinsShort } from './settings.js';
@@ -176,6 +177,8 @@ const loadedTo = (r) => Math.min(...live(r).map((l) => l.loadedTo), r.end);
 
 /** A chunk whose forecasts are not made yet takes ~10–40 s; nothing healthy takes this long. */
 const REQUEST_TIMEOUT_MS = 90_000;
+/** ...except Janus on Lucas's PC (compute.js), which simulates every forecast it has not stored yet. */
+const PC_TIMEOUT_MS = 30 * 60_000;
 
 async function fetchChunk(r, l) {
   if (l.fetching || l.next >= r.end || r.stopped) return;
@@ -191,9 +194,10 @@ async function fetchChunk(r, l) {
     // request, a dropped connection) would otherwise hold its model – and the clock – forever.
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
+        const compute = computeFor(l.model);
         res = await callWorker('/replay', {
-          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), compute,
+          signal: AbortSignal.timeout(compute && pcOriginFor(compute) ? PC_TIMEOUT_MS : REQUEST_TIMEOUT_MS),
         });
       } catch (err) { res = null; }
       if (r.stopped) return;

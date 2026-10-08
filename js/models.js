@@ -301,7 +301,7 @@ function numbers(m) {
     <div class="grid grid-3">
       ${tile('Parameters', formatCompact(t.parameters), `${formatCompact(t.splits)} splits, ${formatCompact(t.leaves)} leaves`)}
       ${tile('Training examples', formatCompact(t.examples), `${formatInt(t.items)} items, ${formatInt(historyDays(t))} days`)}
-      ${tile('Decisions per forecast', formatCompact(t.decisionsPerForecast), `${formatInt(t.trees)} trees × ${formatInt(t.lookaheads)} look-aheads × 2 sides`)}
+      ${tile('Decisions per forecast', formatCompact(t.decisionsPerForecast), t.band === 'paths' ? `${formatInt(t.trees)} trees, every step of ${formatInt(t.paths)} simulated paths` : `${formatInt(t.trees)} trees × ${formatInt(t.lookaheads)} look-aheads × 2 sides`)}
       ${tile('Inputs', formatInt(t.inputs), 'price, book, flow, calendar, mayor')}
       ${tile('Deepest path', formatInt(t.deepest), `splits, ${t.meanDepth} on average`)}
       ${tile('Model file', formatBytes(t.bytes), 'run by the worker')}
