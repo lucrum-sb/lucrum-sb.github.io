@@ -196,7 +196,7 @@ function render(health, version, snap, model) {
       <div class="grid grid-3">
         ${stat('Raw ticks', health.rows ? formatCompact(health.rows.raw) : 'not counted yet')}
         ${stat('Hourly bars', health.rows ? formatCompact(health.rows.barsHourly) : 'not counted yet', '', `oldest ${esc(formatLocalTime(health.oldestBar.hourly))}`)}
-        ${stat('Five-minute bars', health.rows ? formatCompact(health.rows.barsFiveMin) : 'not counted yet', '', `oldest ${esc(formatLocalTime(health.oldestBar.fiveMin))}`)}
+        ${stat('Five-minute bars', health.rows?.fiveMinHours != null ? `${formatCompact(health.rows.fiveMinHours)} hours` : health.rows?.barsFiveMin != null ? formatCompact(health.rows.barsFiveMin) : 'not counted yet', '', `oldest ${esc(formatLocalTime(health.oldestBar.fiveMin))}`)}
       </div>
       <p class="dimmer" style="font-size:0.75rem;margin:0.6rem 0 0">
         ${health.rows
