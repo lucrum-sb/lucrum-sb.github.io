@@ -50,11 +50,7 @@
         <div>
           <h1>Worker status</h1>
           <p class="sub">
-            Ingest health straight from <code>GET /health</code> and <code>GET /version</code>.
-            A gap here means history has a hole in it, which quietly degrades every prediction
-            that spans it – so it is shown rather than smoothed over. The model check below, from
-            <code>GET /model</code>, is held to the same standard: a forecast that loses to a flat
-            price says so.
+            Ingest health from <code>/health</code> and <code>/version</code>, and the model check from <code>/model</code>. Gaps and losses are shown, not smoothed over.
           </p>
         </div>
       </div>

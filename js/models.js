@@ -32,8 +32,15 @@ function seriesStyle(ids) {
 }
 
 const day = (ts) => (ts ? new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '–');
-const dayNo = (n) => day(n * 86_400_000);
+const shortDay = (ts) => (ts ? new Date(ts).toLocaleDateString(undefined, { year: '2-digit', month: 'short', day: 'numeric' }) : '–');
 const pct = (v) => (v === null || v === undefined ? '–' : formatPctSigned(v, 1));
+/** The best of `vals` when exactly one value holds it – a tie marks nothing, so a mark always means one winner. */
+const soleMax = (vals) => {
+  const ok = vals.filter((v) => Number.isFinite(v));
+  if (ok.length < 2) return null;
+  const top = Math.max(...ok);
+  return ok.filter((v) => v === top).length === 1 ? top : null;
+};
 
 // --- Which models are compared -------------------------------------------------------------------
 
@@ -65,8 +72,8 @@ function pickerHtml(models) {
 
 // --- The live scoreboard -------------------------------------------------------------------------
 
-const BUCKETS = [['upTo12h', 'Up to 12 hours'], ['12hTo2d', '12 hours to 2 days'], ['2dTo5d', '2 to 5 days'], ['over5d', 'Over 5 days'], ['all', 'All look-aheads']];
-const TIERS = [['all', 'All items'], ['liquid', 'Liquid'], ['mid', 'Mid'], ['thin', 'Thin']];
+const BUCKETS = [['upTo12h', 'Up to 12h'], ['12hTo2d', '12h–2d'], ['2dTo5d', '2–5d'], ['over5d', 'Over 5d'], ['all', 'All']];
+const TIERS = [['all', 'All'], ['liquid', 'Liquid'], ['mid', 'Mid'], ['thin', 'Thin']];
 const add = (acc, a) => { if (a) for (let i = 0; i < 5; i++) acc[i] += a[i] ?? 0; return acc; };
 const skillOf = (a) => (a && a[1] > 0 ? 1 - a[0] / a[1] : null);
 
@@ -121,25 +128,20 @@ function scoreboardHtml(d) {
   const scored = sb && Object.values(sb.totals ?? {}).some((t) => t?.all?.all?.n > 0);
   const intro = `
     <p class="dim card-lede">
-      Every 6 hours each published model forecasts the same ${formatInt(120)} items – liquid, mid and
-      thin, each from its best to its worst – from the same prices, and every forecast is scored when
-      the real price comes in, from 2 hours to 14 days later. Only forecasts made after a model went
-      live count, so none of them has seen what it is judged on: this is the comparison of the
-      models you actually get. Skill is how much less error than assuming the price stays put.
+      Every 6 hours each model forecasts the same ${formatInt(120)} items, scored 2 hours to 14 days
+      later against the real price. Only forecasts made after release count. Skill: how much less
+      error than a flat price.
     </p>`;
   if (!scored) {
     return `${intro}<p class="dimmer" style="margin:0">${sb?.snapshots
-      ? `${formatInt(sb.snapshots)} forecast round${sb.snapshots === 1 ? '' : 's'} made since ${esc(day(sb.since))}; the first scores land two hours after the first round.`
-      : 'The first forecast round runs at the next 6-hour mark; scores start two hours later.'} Expect a week or two before differences mean much.</p>`;
+      ? `${formatInt(sb.snapshots)} round${sb.snapshots === 1 ? '' : 's'} since ${esc(day(sb.since))}; first scores at the next round.`
+      : 'First round at the next 6-hour mark.'} Give it a week or two.</p>`;
   }
   const inView = ids.filter((id) => live.includes(id));
   const { days, sums } = aggregate(sb, inView, view.tier, view.fair);
   const notLive = ids.filter((id) => !live.includes(id));
   const order = [...inView].sort((x, y) => (skillOf(sums[y].all) ?? -9) - (skillOf(sums[x].all) ?? -9));
-  const best = Object.fromEntries(BUCKETS.map(([b]) => {
-    const vals = order.map((id) => skillOf(sums[id][b])).filter((v) => v !== null);
-    return [b, vals.length > 1 ? Math.max(...vals) : null];
-  }));
+  const best = Object.fromEntries(BUCKETS.map(([b]) => [b, soleMax(order.map((id) => skillOf(sums[id][b])))]));
   const since = Object.fromEntries((sb.models ?? []).map((m) => [m.id, m.since]));
   const rows = order.map((id) => {
     const s = sums[id];
@@ -147,19 +149,19 @@ function scoreboardHtml(d) {
     return `<tr>
       <td class="key"><span class="swatch" style="--c:${seriesStyle(view.picked)[id].color}"></span>${esc(modelName(id))}${id === d.default ? ' <span class="chip chip-accent">default</span>' : ''}</td>
       ${BUCKETS.map(([b, label]) => { const v = skillOf(s[b]); return `<td class="num ${signClass(v ?? 0)}${v !== null && v === best[b] ? ' best' : ''}" data-label="${label}">${pct(v)}</td>`; }).join('')}
-      <td class="num" data-label="Direction right">${dir === null ? '–' : formatPct(dir, 0)}</td>
+      <td class="num" data-label="Direction">${dir === null ? '–' : formatPct(dir, 0)}</td>
       <td class="num dim" data-label="Scored">${formatCompact(s.all[4])}</td>
-      <td class="num dimmer" data-label="Live since">${esc(day(since[id]))}</td>
+      <td class="num dimmer" data-label="Since">${esc(shortDay(since[id]))}</td>
     </tr>`;
   }).join('');
-  const span = days.length ? `${esc(dayNo(days[0].day))} – ${esc(dayNo(days.at(-1).day))}` : 'no day yet';
+  const span = days.length ? `${esc(shortDay(days[0].day * 86_400_000))} – ${esc(shortDay(days.at(-1).day * 86_400_000))}` : 'no day yet';
   const pairOptions = (sel) => inView.map((id) => `<option value="${esc(id)}"${id === sel ? ' selected' : ''}>${esc(modelName(id))}</option>`).join('');
   if (!inView.includes(view.a)) view.a = inView[0] ?? null;
   if (!inView.includes(view.b) || view.b === view.a) view.b = inView.find((id) => id !== view.a) ?? null;
   const h = view.a && view.b ? headToHead(sb, view.a, view.b, view.tier) : null;
   const verdict = !h ? 'Not enough shared days yet.'
-    : h.days < 5 ? `Only ${h.days} shared day${h.days === 1 ? '' : 's'} so far – too early to call.`
-    : h.lo > 0 ? `${esc(modelName(view.a))} is ahead.` : h.hi < 0 ? `${esc(modelName(view.b))} is ahead.` : 'A tie so far – the range covers zero.';
+    : h.days < 5 ? 'Too early to call.'
+    : h.lo > 0 ? `${esc(modelName(view.a))} ahead.` : h.hi < 0 ? `${esc(modelName(view.b))} ahead.` : 'A tie so far.';
   return `${intro}
     <div class="toolbar">
       <div class="tabs" role="group" aria-label="Which items">${TIERS.map(([k, label]) => `<button class="tab" type="button" data-tier="${k}" aria-pressed="${view.tier === k}">${label}</button>`).join('')}</div>
@@ -167,12 +169,12 @@ function scoreboardHtml(d) {
     </div>
     ${inView.length ? `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench score-table">
-      <thead><tr><th>Model</th>${BUCKETS.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Direction right</th><th class="num">Scored</th><th class="num">Live since</th></tr></thead>
+      <thead><tr><th>Model</th>${BUCKETS.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Direction</th><th class="num">Scored</th><th class="num">Since</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div></div>
-    <p class="dimmer table-note">${view.fair ? `Over the ${formatInt(days.length)} day${days.length === 1 ? '' : 's'} every model shown was scored (${span})` : 'Everything since each model went live – periods differ, so compare with care'}. Best in each column marked. Direction: share of forecasts calling a move over 1% that got its direction right.</p>`
+    <p class="dimmer table-note">${view.fair ? `${formatInt(days.length)} day${days.length === 1 ? '' : 's'} all shown were scored (${span})` : 'Since each went live – periods differ'}. Blue: sole best. Direction: calls of a move over 1% that got the direction right.</p>`
     : '<p class="dimmer" style="margin:0">None of the models picked above has been scored yet.</p>'}
-    ${notLive.length ? `<p class="dimmer table-note">Not on the scoreboard yet: ${notLive.map((id) => esc(modelName(id))).join(', ')}.</p>` : ''}
+    ${notLive.length ? `<p class="dimmer table-note">Joining at the next round: ${notLive.map((id) => esc(modelName(id))).join(', ')}.</p>` : ''}
     ${inView.length > 1 ? `
     <div class="h2h">
       <div class="h2h-pick">
@@ -180,22 +182,22 @@ function scoreboardHtml(d) {
         <span class="dimmer">against</span>
         <select class="input" id="h2h-b" aria-label="Second model">${pairOptions(view.b)}</select>
       </div>
-      ${h ? `<p class="h2h-result"><span class="value ${signClass(h.diff)}">${formatPctSigned(h.diff, 2)}</span> of skill over ${formatInt(h.days)} shared day${h.days === 1 ? '' : 's'}
-        <span class="dimmer">(90% range ${formatPctSigned(h.lo, 2)} to ${formatPctSigned(h.hi, 2)}, resampled by day)</span> – ${verdict}</p>` : `<p class="dimmer h2h-result">${verdict}</p>`}
+      ${h ? `<p class="h2h-result"><span class="value ${signClass(h.diff)}">${formatPctSigned(h.diff, 2)}</span> skill over ${formatInt(h.days)} day${h.days === 1 ? '' : 's'}
+        <span class="dimmer">(90% ${formatPctSigned(h.lo, 2)} to ${formatPctSigned(h.hi, 2)})</span> – ${verdict}</p>` : `<p class="dimmer h2h-result">${verdict}</p>`}
     </div>` : ''}
     <h3 class="sub-heading">Skill by how far ahead</h3>
     <div class="chart-wrap" style="height:300px"><canvas id="score-chart"></canvas></div>
-    <p class="dimmer table-note">All items, everything since each model went live. Very short look-aheads score low for every model: over 2 hours a price barely moves.</p>`;
+    <p class="dimmer table-note">${view.tier === 'all' ? 'All items' : `${TIERS.find(([k]) => k === view.tier)[1]} items`}, since each went live. Short look-aheads score low for every model – prices barely move in hours.</p>`;
 }
 
 // --- The release tests ---------------------------------------------------------------------------
 
 /** Each model's own held-out test at release (its file's holdout report), one row per model. */
 function releaseHtml(models) {
-  const cols = [['upTo2d', 'Up to 2 days'], ['upTo5d', 'Up to 5 days'], ['over5d', 'Over 5 days'], ['top5d', 'Top 80 items, up to 5 days'], ['direction', 'Direction right']];
+  const cols = [['upTo2d', 'Up to 2d'], ['upTo5d', 'Up to 5d'], ['over5d', 'Over 5d'], ['top5d', 'Top 80, to 5d'], ['direction', 'Direction']];
   const rows = models.filter((m) => m.training?.holdout);
   const without = models.filter((m) => !m.training?.holdout);
-  if (!rows.length) return '<p class="dimmer" style="margin:0">None of the models picked above has a release test – Saturn 1.0 has no learned part to test.</p>';
+  if (!rows.length) return '<p class="dimmer" style="margin:0">None of the picked models has a release test.</p>';
   const fmt = (k, v) => (v === null || v === undefined ? '–' : k === 'direction' ? formatPct(v, 0) : pct(v));
   // Higher is better in every column; the best is marked as on the scoreboard – but only among
   // models that sat the same test (same items, same held-out month), since a harder test is not a
@@ -204,18 +206,15 @@ function releaseHtml(models) {
   const best = {};
   for (const m of rows) {
     const group = rows.filter((o) => testOf(o) === testOf(m));
-    best[m.id] = Object.fromEntries(cols.map(([k]) => {
-      const vals = group.map((o) => o.training.holdout[k]).filter((v) => Number.isFinite(v));
-      return [k, group.length > 1 && vals.length ? Math.max(...vals) : null];
-    }));
+    best[m.id] = Object.fromEntries(cols.map(([k]) => [k, soleMax(group.map((o) => o.training.holdout[k]))]));
   }
   return `
-    <p class="dim card-lede">The test each release passed before going live: trained on everything up to a cut-off, then scored on the 28 days after it, which it had never seen. Each model was tested on its own month and its own items – Faunus 3.1 and 3.2 on every bazaar item, the earlier ones on the most-traded 271 – so the best in each column is marked only among models that sat the same test, and the race between the two groups is the live scoreboard above.</p>
+    <p class="dim card-lede">Trained up to a cut-off, scored on the 28 unseen days after it. Faunus 3.1 on are tested on every item, earlier models on the top 271, so blue marks the sole best within each group; the scoreboard compares across them.</p>
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
-      <thead><tr><th>Model</th>${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Tested on</th></tr></thead>
-      <tbody>${rows.map((m) => { const h = m.training.holdout; return `<tr><td class="key">${esc(modelName(m.id))}</td>${cols.map(([k, label]) => `<td class="num ${k === 'direction' ? '' : signClass(h[k] ?? 0)}${Number.isFinite(h[k]) && h[k] === best[m.id][k] ? ' best' : ''}" data-label="${label}">${fmt(k, h[k])}</td>`).join('')}<td class="num dimmer" data-label="Tested on">${m.training.items ? `${formatInt(m.training.items)} items` : '–'}</td></tr>`; }).join('')}</tbody>
+      <thead><tr><th>Model</th>${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Items</th></tr></thead>
+      <tbody>${rows.map((m) => { const h = m.training.holdout; return `<tr><td class="key">${esc(modelName(m.id))}</td>${cols.map(([k, label]) => `<td class="num ${k === 'direction' ? '' : signClass(h[k] ?? 0)}${Number.isFinite(h[k]) && h[k] === best[m.id][k] ? ' best' : ''}" data-label="${label}">${fmt(k, h[k])}</td>`).join('')}<td class="num dimmer" data-label="Items">${m.training.items ? formatInt(m.training.items) : '–'}</td></tr>`; }).join('')}</tbody>
     </table></div></div>
-    ${without.length ? `<p class="dimmer table-note">No release test: ${without.map((m) => esc(modelName(m.id))).join(', ')}.</p>` : ''}`;
+    ${without.length ? `<p class="dimmer table-note">No test (nothing learned): ${without.map((m) => esc(modelName(m.id))).join(', ')}.</p>` : ''}`;
 }
 
 // --- Model cards and the detail tables -----------------------------------------------------------
@@ -253,32 +252,31 @@ const duration = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)}h ${Math.roun
 function trainingTable(models) {
   const rows = [
     ['Items', (t) => formatInt(t.items), null, (t) => t.items],
-    ['Training examples', (t) => formatCompact(t.examples), null, (t) => t.examples],
-    ['History', (t) => `${esc(day(t.from))} – ${esc(day(t.to))}`],
-    ['Days of history', (t) => formatInt(historyDays(t)), null, historyDays],
+    ['Examples', (t) => formatCompact(t.examples), null, (t) => t.examples],
+    ['History', (t) => `${esc(shortDay(t.from))} – ${esc(shortDay(t.to))}`],
+    ['Days', (t) => formatInt(historyDays(t)), null, historyDays],
     ['Inputs', (t) => formatInt(t.inputs), null, (t) => t.inputs],
-    ['Trees', (t) => `${formatInt(t.trees)}${t.sets > 1 ? ` in ${t.sets} sets` : ''}`],
-    ['Look-aheads learned', (t) => formatInt(t.lookaheads), null, (t) => t.lookaheads],
-    ['Examples per item', (t) => formatCompact(t.examples / t.items), null, (t) => t.examples / t.items],
-    ['Held-out examples', (t) => (t.testExamples ? formatCompact(t.testExamples) : '–'), null, (t) => t.testExamples],
-    ['Parameters', (t) => formatCompact(t.parameters), 'a threshold per split, a value per leaf'],
-    ['Decision splits', (t) => formatCompact(t.splits)],
-    ['Deepest path', (t) => `${formatInt(t.deepest)} splits`],
-    ['Decisions per forecast', (t) => formatCompact(t.decisionsPerForecast), 'both sides, every look-ahead'],
-    ['Model file', (t) => formatBytes(t.bytes)],
+    ['Trees', (t) => `${formatInt(t.trees)}${t.sets > 1 ? ` (${t.sets} sets)` : ''}`],
+    ['Look-aheads', (t) => formatInt(t.lookaheads), null, (t) => t.lookaheads],
+    ['Per item', (t) => formatCompact(t.examples / t.items), null, (t) => t.examples / t.items],
+    ['Held out', (t) => (t.testExamples ? formatCompact(t.testExamples) : '–'), null, (t) => t.testExamples],
+    ['Parameters', (t) => formatCompact(t.parameters)],
+    ['Splits', (t) => formatCompact(t.splits)],
+    ['Deepest', (t) => formatInt(t.deepest), 'splits'],
+    ['Decisions', (t) => formatCompact(t.decisionsPerForecast), 'per forecast'],
+    ['File', (t) => formatBytes(t.bytes)],
     ['Learning rate', (t) => (t.params ? String(t.params.learningRate) : '–')],
-    ['Leaves per tree', (t) => (t.params ? formatInt(t.params.numLeaves) : '–')],
-    ['Weight against Saturn 1.0', (t) => (t.blend !== null && t.blend !== undefined ? formatPct(t.blend, 0) : '–'), 'all items; Faunus 3.2 on fits it per liquidity tier'],
-    ['Training time', (t) => (t.trainSeconds ? duration(t.trainSeconds) : '–'), 'recorded from Faunus 3.1 on'],
+    ['Leaves', (t) => (t.params ? formatInt(t.params.numLeaves) : '–'), 'per tree'],
+    ['Saturn weight', (t) => (t.blend !== null && t.blend !== undefined ? formatPct(t.blend, 0) : '–'), '3.2: per tier'],
+    ['Train time', (t) => (t.trainSeconds ? duration(t.trainSeconds) : '–')],
   ];
   return `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
       <thead><tr><th></th>${models.map((m) => `<th class="num">${esc(modelName(m.id))}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(([label, f, note, more]) => {
-        // Rows where more is better mark the most, as the scoreboard marks the best.
-        const vals = more ? models.filter((m) => m.training).map((m) => more(m.training)).filter((v) => Number.isFinite(v) && v > 0) : [];
-        const top = vals.length > 1 ? Math.max(...vals) : null;
-        return `<tr><td class="key">${label}${note ? `<span class="dimmer row-note">${esc(note)}</span>` : ''}</td>${models.map((m) => `<td class="num${top !== null && m.training && more(m.training) === top ? ' best' : ''}" data-label="${esc(modelName(m.id))}">${m.training ? f(m.training) : '<span class="dimmer">own history only</span>'}</td>`).join('')}</tr>`;
+        // Rows where more is better mark the sole most, as the scoreboard marks the best.
+        const top = more ? soleMax(models.filter((m) => m.training).map((m) => more(m.training)).filter((v) => v > 0)) : null;
+        return `<tr><td class="key">${label}${note ? `<span class="dimmer row-note">${esc(note)}</span>` : ''}</td>${models.map((m) => `<td class="num${top !== null && m.training && more(m.training) === top ? ' best' : ''}" data-label="${esc(modelName(m.id))}">${m.training ? f(m.training) : '<span class="dimmer">–</span>'}</td>`).join('')}</tr>`;
       }).join('')}</tbody>
     </table></div></div>`;
 }
@@ -291,11 +289,11 @@ function numbers(m) {
   return `
     <div class="grid grid-3">
       ${tile('Parameters', formatCompact(t.parameters), `${formatCompact(t.splits)} splits, ${formatCompact(t.leaves)} leaves`)}
-      ${tile('Training examples', formatCompact(t.examples), `from ${formatInt(t.items)} items over ${formatInt(historyDays(t))} days`)}
-      ${tile('Decisions per forecast', formatCompact(t.decisionsPerForecast), `${formatInt(t.trees)} trees at ${formatInt(t.lookaheads)} look-aheads, both sides`)}
+      ${tile('Training examples', formatCompact(t.examples), `${formatInt(t.items)} items, ${formatInt(historyDays(t))} days`)}
+      ${tile('Decisions per forecast', formatCompact(t.decisionsPerForecast), `${formatInt(t.trees)} trees × ${formatInt(t.lookaheads)} look-aheads × 2 sides`)}
       ${tile('Inputs', formatInt(t.inputs), 'price, book, flow, calendar, mayor')}
-      ${tile('Deepest decision path', formatInt(t.deepest), `splits – ${t.meanDepth} on average`)}
-      ${tile('Model file', formatBytes(t.bytes), 'run by the worker for every forecast')}
+      ${tile('Deepest path', formatInt(t.deepest), `splits, ${t.meanDepth} on average`)}
+      ${tile('Model file', formatBytes(t.bytes), 'run by the worker')}
     </div>`;
 }
 
@@ -329,7 +327,7 @@ function leansOn(models) {
         </div>
       </div>`;
     }).join('')}</div>
-    <p class="dimmer table-note">Share of every decision split in the model that tests that input. Hover a name for its code.</p>`;
+    <p class="dimmer table-note">Share of all splits testing each input. Hover for its code.</p>`;
 }
 
 // --- Chart ---------------------------------------------------------------------------------------
@@ -337,17 +335,18 @@ function leansOn(models) {
 function drawChart(sb) {
   const el = document.getElementById('score-chart');
   if (chart) { chart.destroy(); chart = null; }
-  if (!el || !window.Chart || !sb?.byHour?.length) return;
-  const ids = view.picked.filter((id) => sb.byHour.some((r) => r[id] !== null && r[id] !== undefined));
+  const byHour = view.tier === 'all' ? sb?.byHour : sb?.byHourTier?.[view.tier] ?? sb?.byHour;
+  if (!el || !window.Chart || !byHour?.length) return;
+  const ids = view.picked.filter((id) => byHour.some((r) => r[id] !== null && r[id] !== undefined));
   const style = seriesStyle(view.picked);
   const label = (h) => (h < 48 ? `${h}h` : `${Math.round((h / 24) * 10) / 10}d`);
   chart = new window.Chart(el, {
     type: 'line',
     data: {
-      labels: sb.byHour.map((r) => label(r.hours)),
+      labels: byHour.map((r) => label(r.hours)),
       datasets: ids.map((id) => ({
         label: modelName(id),
-        data: sb.byHour.map((r) => (r[id] === null || r[id] === undefined ? null : r[id] * 100)),
+        data: byHour.map((r) => (r[id] === null || r[id] === undefined ? null : r[id] * 100)),
         borderColor: style[id].color, backgroundColor: style[id].color, borderDash: style[id].dash,
         borderWidth: id === payload.default ? 2.25 : 1.5, pointRadius: 2, tension: 0.2, spanGaps: false,
       })),
@@ -361,7 +360,7 @@ function drawChart(sb) {
       },
       scales: {
         x: { title: { display: true, text: 'How far ahead', color: cssVar('--text-3') }, ticks: { color: cssVar('--text-3'), autoSkip: true, maxRotation: 0 }, grid: { color: cssVar('--line') } },
-        y: { title: { display: true, text: 'Skill vs flat price (%)', color: cssVar('--text-3') }, ticks: { color: cssVar('--text-3') }, grid: { color: cssVar('--line') } },
+        y: { title: { display: true, text: 'Skill vs flat (%)', color: cssVar('--text-3') }, ticks: { color: cssVar('--text-3') }, grid: { color: cssVar('--line') } },
       },
     },
   });

@@ -51,11 +51,7 @@
         <div>
           <h1>Replay</h1>
           <p class="sub">
-            Pick a moment in the bazaar's past and watch the model trade it as if it were live – seeing
-            only what had happened by then – with your capital and order slots, sped up. Buy orders fill
-            only as fast as the item actually traded, every sale pays the tax of the mayor in office, and
-            a trade that never reaches its target is sold at the market. Pick several models to have them
-            trade the same stretch side by side.
+            Watch models trade a past stretch of the bazaar, seeing only what was known then – real fill rates and tax, sped up.
           </p>
         </div>
       </div>
@@ -69,7 +65,7 @@
           <label class="field"><span class="label">Bazaar Flipper</span>
             <select class="input" id="r-flipper"><option value="0">None · 14 slots</option><option value="1">Level 1 · 21 slots</option><option value="2">Level 2 · 28 slots</option></select></label>
           <label class="field"><span class="label">Speed</span>
-            <select class="input" id="r-speed"><option value="0">As fast as it loads</option><option value="0.0833">1 day in 5 s</option><option value="0.1667">1 day in 10 s</option><option value="0.5" selected>1 day in 30 s</option><option value="1">1 day in 1 min</option><option value="2">1 day in 2 min</option><option value="5">1 day in 5 min</option><option value="10">1 day in 10 min</option></select></label>
+            <select class="input" id="r-speed"><option value="0">Max</option><option value="0.0833">5 s / day</option><option value="0.1667">10 s / day</option><option value="0.5" selected>30 s / day</option><option value="1">1 min / day</option><option value="2">2 min / day</option><option value="5">5 min / day</option><option value="10">10 min / day</option></select></label>
         </div>
         <div class="model-picker replay-models" role="group" aria-label="Start from">
           <span class="label">Start</span>
@@ -135,11 +131,9 @@
         <h2 class="section-heading">Finished trades</h2>
         <div class="card" id="r-trades"></div>
         <p class="dimmer" style="font-size:0.75rem;margin:0.6rem 0 0;max-width:80ch">
-          An order fills from the units that actually traded through its side each hour, but only for the
-          part of the hour it is still the best price: other players outbid and undercut, on busy items
-          dozens of times an hour, and the trader takes 5 minutes to relist. Both are measured from
-          4 October 2026 and estimated from the stored history before that. The trader only considers
-          the 200 most-traded items of the three days before the start.
+          Orders fill only from what really traded on their side while they were the best price;
+          relisting takes 5 minutes. Measured from 4 Oct 2026, estimated before. Trades the 200
+          most-traded items of the three days before the start.
         </p>
       </div>
     </main>
