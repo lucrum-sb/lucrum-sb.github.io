@@ -649,6 +649,9 @@ table.ledger .row-note { display: block; font-size: 0.7rem; margin-top: 0.1rem; 
 .replay-progress { flex: 1; min-width: 8rem; height: 6px; border-radius: 3px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
 .replay-progress > span { display: block; height: 100%; width: 0; background: var(--accent); box-shadow: var(--glow-accent); }
 .replay-stats { margin-bottom: 0.5rem; }
+.replay-models { margin-top: 1rem; }
+.replay-focus { margin-top: 1.2rem; }
+.replay-insample { font-size: 0.8rem; margin: 0 0 0.5rem; max-width: 80ch; border-left: 2px solid var(--loss); padding-left: 0.6rem; }
 .replay-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 0 1rem; }
 .replay-feed { max-height: 26rem; overflow-y: auto; font-size: 0.8rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
 .replay-line { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0.6rem; padding: 0.3rem 0; border-bottom: 1px solid var(--line); }

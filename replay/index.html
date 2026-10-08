@@ -54,7 +54,8 @@
             Pick a moment in the bazaar's past and watch the model trade it as if it were live – seeing
             only what had happened by then – with your capital and order slots, sped up. Buy orders fill
             only as fast as the item actually traded, every sale pays the tax of the mayor in office, and
-            a trade that never reaches its target is sold at the market.
+            a trade that never reaches its target is sold at the market. Pick several models to have them
+            trade the same stretch side by side.
           </p>
         </div>
       </div>
@@ -67,9 +68,13 @@
           <label class="field"><span class="label">Capital</span><input class="input num" id="r-capital" inputmode="decimal" autocomplete="off" placeholder="e.g. 100m" /></label>
           <label class="field"><span class="label">Bazaar Flipper</span>
             <select class="input" id="r-flipper"><option value="0">None · 14 slots</option><option value="1">Level 1 · 21 slots</option><option value="2">Level 2 · 28 slots</option></select></label>
-          <label class="field"><span class="label">Model</span><select class="input" id="r-model"><option value="faunus-3.0">Faunus 3.0</option></select></label>
           <label class="field"><span class="label">Speed</span>
             <select class="input" id="r-speed"><option value="0.5">1 day in 30 s</option><option value="1">1 day in 1 min</option><option value="2" selected>1 day in 2 min</option><option value="5">1 day in 5 min</option><option value="10">1 day in 10 min</option></select></label>
+        </div>
+        <div class="model-picker replay-models" role="group" aria-label="Models to replay">
+          <span class="label">Models</span>
+          <div class="tabs" id="r-models"><button class="tab" type="button" aria-pressed="true">Faunus 3.0</button></div>
+          <span class="dimmer">pick up to 6 – each trades the same items with the same capital</span>
         </div>
         <div class="replay-actions">
           <button class="btn btn-primary" id="r-go" type="button">Start replay</button>
@@ -89,10 +94,21 @@
           <span class="dim" id="r-status"></span>
         </div>
 
-        <div class="grid grid-4 replay-stats" id="r-stats"></div>
+        <p class="dimmer replay-insample" id="r-insample" hidden></p>
+
+        <div id="r-compare-wrap" hidden>
+          <h2 class="section-heading">How each model is doing</h2>
+          <div class="card" id="r-compare"></div>
+        </div>
 
         <h2 class="section-heading">Worth over time</h2>
         <div class="card"><div class="chart-wrap" style="height:260px"><canvas id="r-chart"></canvas></div></div>
+
+        <div class="model-picker replay-focus" id="r-focus-wrap" role="group" aria-label="Model shown below" hidden>
+          <span class="label">Showing</span>
+          <div class="tabs" id="r-focus"></div>
+        </div>
+        <div class="grid grid-4 replay-stats" id="r-stats"></div>
 
         <div class="replay-cols">
           <div>

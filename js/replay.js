@@ -2,6 +2,11 @@
 // POST /replay, quant/replay.js). The worker does all the trading; this page only asks for 12-hour
 // chunks ahead of the playback clock and shows what had happened by that moment. Every time is the
 // reader's local time (CLAUDE.md rule 12).
+//
+// Several models can trade the same stretch side by side: each is its own chain of /replay calls
+// (one "lane"), all with the same start, capital, slots and item list – the first lane's universe is
+// handed to the others – so the chart and the summary compare like with like. The clock only moves
+// as far as every lane has loaded.
 import { callWorker } from './api.js';
 import { formatCoins as coinsExact, formatLocalShort, formatPctSigned, itemLabel, modelName, esc, signClass } from './format.js';
 import { itemHref } from './shell.js';
@@ -15,6 +20,10 @@ const $ = (id) => document.getElementById(id);
 
 let run = null; // the replay in progress
 let chart = null;
+let models = []; // GET /models: { id, isDefault, training }
+let picked = [];
+const PICK_KEY = 'lucrum-replay-models';
+const MAX_MODELS = 6;
 
 // --- Setup -------------------------------------------------------------------------------------
 
@@ -34,9 +43,42 @@ $('r-flipper').value = String(s.flipper || 0);
   try {
     const { status, body } = await callWorker('/models');
     if (status !== 200 || !Array.isArray(body?.models)) return;
-    $('r-model').innerHTML = body.models.map((m) => `<option value="${esc(m.id)}"${m.isDefault ? ' selected' : ''}>${esc(modelName(m.id))}${m.isDefault ? ' (default)' : ''}</option>`).join('');
+    models = body.models;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(PICK_KEY) || 'null'); } catch { /* no storage */ }
+    const ids = models.map((m) => m.id);
+    picked = Array.isArray(saved) ? saved.filter((id) => ids.includes(id)) : [];
+    if (!picked.length) picked = [models.find((m) => m.isDefault)?.id ?? ids[0]];
+    renderPicker();
   } catch { /* the built-in default stays */ }
 })();
+
+function renderPicker() {
+  $('r-models').innerHTML = models.map((m) => `
+    <button class="tab" type="button" data-pick="${esc(m.id)}" aria-pressed="${picked.includes(m.id)}">${esc(modelName(m.id))}${m.isDefault ? ' <span class="dimmer">·&nbsp;default</span>' : ''}</button>`).join('');
+}
+
+$('r-models').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-pick]')?.dataset.pick;
+  if (!id) return;
+  if (picked.includes(id)) { if (picked.length > 1) picked = picked.filter((x) => x !== id); }
+  else if (picked.length < MAX_MODELS) picked = [...picked, id];
+  // Keep the /models order so a model's colour does not depend on the order it was clicked in.
+  picked = models.map((m) => m.id).filter((x) => picked.includes(x));
+  try { localStorage.setItem(PICK_KEY, JSON.stringify(picked)); } catch { /* no storage */ }
+  renderPicker();
+});
+
+$('r-focus').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-focus]')?.dataset.focus;
+  if (!id || !run) return;
+  run.focus = id;
+  run.feedShown = null; // redraw the feed for the newly focused model
+  lastRender = 0;
+});
+
+/** The last moment a model's training saw, or null for one that was not trained (Saturn 1.0). */
+const trainedTo = (id) => models.find((m) => m.id === id)?.training?.to ?? null;
 
 $('r-go').addEventListener('click', start);
 $('r-pause').addEventListener('click', () => {
@@ -55,53 +97,64 @@ function start() {
   if (!(capital > 0)) { note.textContent = 'Enter your capital, e.g. 100m.'; return; }
   const end = Math.min(from + days * DAY, Math.floor((Date.now() - HOUR) / HOUR) * HOUR);
   if (end - from < 6 * HOUR) { note.textContent = 'That is too recent – the replay needs past hours to trade through.'; return; }
+  const ids = picked.length ? picked : ['faunus-3.0'];
   note.textContent = '';
   if (run) run.stopped = true;
   run = {
-    from, end, capital, flipper: Number($('r-flipper').value), model: $('r-model').value,
-    minPerDay: Number($('r-speed').value), clock: from, loadedTo: from, next: from,
-    state: null, universe: null, events: [], equity: [], shown: 0, playing: true, fetching: false,
-    stopped: false, error: null, open: new Map(), trades: [], mayors: [], slots: 14, lastFrame: performance.now(),
+    from, end, capital, flipper: Number($('r-flipper').value),
+    minPerDay: Number($('r-speed').value), clock: from, universe: null, playing: true,
+    stopped: false, mayors: [], lastFrame: performance.now(), focus: ids[0], feedShown: null,
+    lanes: ids.map((model) => ({
+      model, state: null, next: from, loadedTo: from, events: [], equity: [], shown: 0, fetching: false,
+      error: null, open: new Map(), trades: [], feed: [], slots: 14,
+      inSample: trainedTo(model) !== null && from < trainedTo(model),
+    })),
   };
   $('replay-body').hidden = false;
   $('r-pause').hidden = false;
   $('r-pause').textContent = 'Pause';
   $('r-go').textContent = 'Start again';
   $('r-feed').innerHTML = '';
-  setupChart();
-  fetchChunk(run);
+  $('r-focus-wrap').hidden = ids.length < 2;
+  $('r-compare-wrap').hidden = ids.length < 2;
+  setupChart(run);
+  fetchChunk(run, run.lanes[0]); // the others start once it has fixed the item list
   requestAnimationFrame((t) => frame(run, t));
 }
 
+/** Lanes still running – a lane whose request failed drops out rather than freezing the clock. */
+const live = (r) => r.lanes.filter((l) => !l.error);
+const loadedTo = (r) => Math.min(...live(r).map((l) => l.loadedTo), r.end);
+
 // --- Data --------------------------------------------------------------------------------------
 
-async function fetchChunk(r) {
-  if (r.fetching || r.next >= r.end || r.stopped) return;
-  r.fetching = true;
-  const hours = Math.min(12, Math.round((r.end - r.next) / HOUR));
-  const body = r.state
-    ? { from: r.next, hours, state: r.state, universe: r.universe, model: r.model }
-    : { from: r.next, hours, capital: r.capital, flipper: r.flipper, model: r.model };
+async function fetchChunk(r, l) {
+  if (l.fetching || l.next >= r.end || r.stopped) return;
+  l.fetching = true;
+  const hours = Math.min(12, Math.round((r.end - l.next) / HOUR));
+  const body = l.state
+    ? { from: l.next, hours, state: l.state, universe: r.universe, model: l.model }
+    : { from: l.next, hours, capital: r.capital, flipper: r.flipper, model: l.model, ...(r.universe ? { universe: r.universe } : {}) };
   try {
     const res = await callWorker('/replay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (r.stopped) return;
     if (res.status !== 200) {
-      r.error = res.body?.message || `The worker said ${res.status}.`;
+      l.error = res.body?.message || `The worker said ${res.status}.`;
       return;
     }
     const d = res.body;
-    r.state = d.state;
-    r.universe = d.universe;
-    r.slots = d.slots;
-    r.next = d.next;
-    r.loadedTo = d.to;
-    r.events.push(...d.events);
-    r.equity.push(...d.equity);
+    l.state = d.state;
+    r.universe ??= d.universe;
+    l.slots = d.slots;
+    l.next = d.next;
+    l.loadedTo = d.to;
+    l.events.push(...d.events);
+    l.equity.push(...d.equity);
     for (const m of d.mayors || []) if (!r.mayors.some((x) => x.termStart === m.termStart)) r.mayors.push(m);
   } catch (err) {
-    r.error = 'The worker did not respond – check your connection and start again.';
+    l.error = 'The worker did not respond – check your connection and start again.';
   } finally {
-    r.fetching = false;
+    l.fetching = false;
   }
 }
 
@@ -111,38 +164,66 @@ function frame(r, now) {
   if (r.stopped) return;
   const dt = now - r.lastFrame;
   r.lastFrame = now;
-  if (r.playing && r.clock < r.end) {
+  if (r.playing && r.clock < r.end && live(r).length) {
     const simPerReal = DAY / (r.minPerDay * 60_000);
-    r.clock = Math.min(r.clock + dt * simPerReal, r.loadedTo, r.end);
+    r.clock = Math.min(r.clock + dt * simPerReal, loadedTo(r), r.end);
   }
-  // Ask for the next 12 hours well before the clock reaches the end of what is loaded.
-  if (!r.fetching && !r.error && r.next < r.end && r.loadedTo - r.clock < 8 * HOUR) fetchChunk(r);
-  apply(r);
+  // Ask for the next 12 hours well before the clock reaches the end of what is loaded – every lane
+  // after the first waits for the item list the first one fixes.
+  for (const l of r.lanes) {
+    if (l !== r.lanes[0] && !r.universe) continue;
+    if (!l.fetching && !l.error && l.next < r.end && l.loadedTo - r.clock < 8 * HOUR) fetchChunk(r, l);
+  }
+  for (const l of r.lanes) apply(r, l);
   render(r);
   requestAnimationFrame((t) => frame(r, t));
 }
 
-/** Fold every event up to the clock into the open books, the feed and the finished trades. */
-function apply(r) {
-  const feed = $('r-feed');
+/** Fold every event up to the clock into a lane's open books, feed and finished trades. */
+function apply(r, l) {
   const lines = [];
-  while (r.shown < r.events.length && r.events[r.shown].t <= r.clock) {
-    const e = r.events[r.shown++];
-    const tr = r.open.get(e.id) || { id: e.id, item: e.item };
+  while (l.shown < l.events.length && l.events[l.shown].t <= r.clock) {
+    const e = l.events[l.shown++];
+    const tr = l.open.get(e.id) || { id: e.id, item: e.item };
     if (e.kind === 'buy-order') Object.assign(tr, { stage: 'buying', qty: e.qty, done: 0, entry: e.price, target: e.target, expectPct: e.expectPct, placedT: e.t });
     if (e.kind === 'buy-fill') tr.done = e.done;
     if (e.kind === 'sell-offer') Object.assign(tr, { stage: 'selling', qty: e.qty, done: 0, offerT: e.t });
     if (e.kind === 'sell-fill' || e.kind === 'forced-sale') tr.done = e.done;
     if (e.kind === 'relist') tr.target = e.price;
-    if (e.kind === 'buy-cancel' && e.none) r.open.delete(e.id);
-    else if (e.kind === 'closed') { r.open.delete(e.id); r.trades.unshift(e); }
-    else r.open.set(e.id, tr);
+    if (e.kind === 'buy-cancel' && e.none) l.open.delete(e.id);
+    else if (e.kind === 'closed') { l.open.delete(e.id); l.trades.unshift(e); }
+    else l.open.set(e.id, tr);
     lines.push(feedLine(e));
   }
   if (lines.length) {
-    feed.insertAdjacentHTML('afterbegin', lines.reverse().join(''));
-    while (feed.children.length > 300) feed.lastElementChild.remove();
+    l.feed = [...lines.reverse(), ...l.feed].slice(0, 300);
+    l.feedDirty = true;
   }
+}
+
+/** The summary numbers for one lane at the clock. */
+function laneStats(r, l) {
+  const eq = l.equity.filter((p) => p.t <= r.clock);
+  const last = eq.at(-1);
+  const worth = last ? last.value : r.capital;
+  const closed = l.trades;
+  const avg = (k) => (closed.length ? closed.reduce((n, t) => n + t[k], 0) / closed.length : null);
+  return {
+    eq, last, worth, closed,
+    wins: closed.filter((t) => t.net > 0).length,
+    realised: closed.reduce((n, t) => n + t.net, 0),
+    tax: closed.reduce((n, t) => n + t.tax, 0),
+    fill: avg('fillHours'), hold: avg('holdHours'),
+  };
+}
+
+/** A colour (and, past the fifth, a dash) per model, the same way the Models page draws them. */
+function laneStyles(lanes) {
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const palette = [css('--accent'), css('--buy'), css('--sell'), css('--loss'), css('--text-2')];
+  return lanes.map((l, k) => (l.model === 'saturn-1.0'
+    ? { color: css('--text-3'), dash: [4, 3] }
+    : { color: palette[k % palette.length], dash: k >= palette.length ? [6, 3] : [] }));
 }
 
 const name = (item) => `<a href="${esc(itemHref(item))}">${esc(itemLabel(item))}</a>`;
@@ -171,42 +252,77 @@ function render(r) {
   if (now - lastRender < 120) return; // ~8 redraws a second is plenty
   lastRender = now;
   const done = r.clock >= r.end;
+  const focus = r.lanes.find((l) => l.model === r.focus) ?? r.lanes[0];
+  const many = r.lanes.length > 1;
   $('r-clock').textContent = new Date(r.clock).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   $('r-bar').style.width = `${(100 * (r.clock - r.from)) / (r.end - r.from)}%`;
   const mayor = r.mayors.find((m) => m.termStart <= r.clock && r.clock < m.termEnd);
   $('r-mayor').textContent = mayor?.name ? `Mayor ${mayor.name}` : '';
-  $('r-status').textContent = r.error ? r.error
+  const failed = r.lanes.filter((l) => l.error);
+  $('r-status').textContent = !live(r).length ? failed[0].error
     : done ? 'Finished.'
-    : r.clock >= r.loadedTo - 1 && r.fetching ? 'The model is trading the next 12 hours…'
+    : r.clock >= loadedTo(r) - 1 && r.lanes.some((l) => l.fetching) ? `${many ? 'The models are' : 'The model is'} trading the next 12 hours…`
     : r.playing ? '' : 'Paused.';
   if (done) $('r-pause').hidden = true;
 
-  const eq = r.equity.filter((p) => p.t <= r.clock);
-  const last = eq.at(-1);
-  const worth = last ? last.value : r.capital;
-  const closed = r.trades;
-  const wins = closed.filter((t) => t.net > 0).length;
-  const realised = closed.reduce((n, t) => n + t.net, 0);
-  const tax = closed.reduce((n, t) => n + t.tax, 0);
-  const avg = (k) => (closed.length ? closed.reduce((n, t) => n + t[k], 0) / closed.length : null);
+  const stats = new Map(r.lanes.map((l) => [l, laneStats(r, l)]));
+  const styles = laneStyles(r.lanes);
+  const inSample = r.lanes.filter((l) => l.inSample);
+  $('r-insample').hidden = !inSample.length;
+  const list = inSample.map((l) => `<b>${esc(modelName(l.model))}</b> (trained on prices up to ${esc(formatLocalShort(trainedTo(l.model)))})`);
+  const one = inSample.length === 1;
+  $('r-insample').innerHTML = inSample.length
+    ? `${list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]} ${one ? 'has' : 'have'} seen this stretch before, so ${one ? 'its' : 'their'} result here will look better than it would live. Start after that to compare fairly.`
+    : '';
+
+  const failedNote = failed.length && live(r).length ? `<p class="dimmer table-note">Stopped early: ${failed.map((l) => `${esc(modelName(l.model))} (${esc(l.error)})`).join('; ')}.</p>` : '';
+  if (many) {
+    const best = Math.max(...r.lanes.filter((l) => !l.error).map((l) => stats.get(l).worth));
+    $('r-compare').innerHTML = `
+      <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
+        <thead><tr><th>Model</th><th class="num">Worth</th><th class="num">Profit</th><th class="num">Banked</th><th class="num">Trades won</th><th class="num">Typical fill</th><th class="num">Typical hold</th><th class="num">Tax paid</th></tr></thead>
+        <tbody>${r.lanes.map((l, k) => {
+          const st = stats.get(l);
+          const p = st.worth - r.capital;
+          return `<tr>
+            <td class="key"><span class="swatch" style="--c:${styles[k].color}"></span>${esc(modelName(l.model))}${!l.error && st.worth === best && r.clock > r.from ? ' <span class="chip chip-accent">ahead</span>' : ''}${l.inSample ? ' <span class="chip">seen before</span>' : ''}</td>
+            <td class="num">${formatCoins(st.worth)}</td>
+            <td class="num ${signClass(p)}">${p >= 0 ? '+' : ''}${formatCoins(p)} (${formatPctSigned(p / r.capital, 2)})</td>
+            <td class="num ${signClass(st.realised)}">${st.realised >= 0 ? '+' : ''}${formatCoins(st.realised)}</td>
+            <td class="num">${st.closed.length ? `${st.wins} of ${st.closed.length} (${Math.round((100 * st.wins) / st.closed.length)}%)` : '–'}</td>
+            <td class="num">${st.fill === null ? '–' : `${st.fill.toFixed(1)}h`}</td>
+            <td class="num">${st.hold === null ? '–' : `${st.hold.toFixed(1)}h`}</td>
+            <td class="num">${formatCoins(st.tax)}</td></tr>`;
+        }).join('')}</tbody>
+      </table></div></div>${failedNote}`;
+    $('r-focus').innerHTML = r.lanes.map((l) => `<button class="tab" type="button" data-focus="${esc(l.model)}" aria-pressed="${l === focus}">${esc(modelName(l.model))}</button>`).join('');
+  }
+
+  const st = stats.get(focus);
+  const { worth, closed, wins, realised, tax, last } = st;
   const tile = (label, value, note = '', cls = '') => `<div class="stat"><span class="label">${esc(label)}</span><span class="value ${cls}">${value}</span><p class="note">${note}</p></div>`;
   $('r-stats').innerHTML = [
     tile('Worth', formatCoins(worth), `started with ${formatCoins(r.capital)}`),
     tile('Profit', `${worth - r.capital >= 0 ? '+' : ''}${formatCoins(worth - r.capital)}`, formatPctSigned((worth - r.capital) / r.capital, 2), signClass(worth - r.capital)),
     tile('Banked', `${realised >= 0 ? '+' : ''}${formatCoins(realised)}`, `from ${closed.length} finished trade${closed.length === 1 ? '' : 's'}`, signClass(realised)),
     tile('Trades won', closed.length ? `${wins} of ${closed.length}` : '–', closed.length ? `${Math.round((100 * wins) / closed.length)}%` : ''),
-    tile('Typical fill', avg('fillHours') === null ? '–' : `${avg('fillHours').toFixed(1)}h`, 'from buy order to filled'),
-    tile('Typical hold', avg('holdHours') === null ? '–' : `${avg('holdHours').toFixed(1)}h`, 'from filled to sold'),
+    tile('Typical fill', st.fill === null ? '–' : `${st.fill.toFixed(1)}h`, 'from buy order to filled'),
+    tile('Typical hold', st.hold === null ? '–' : `${st.hold.toFixed(1)}h`, 'from filled to sold'),
     tile('Tax paid', formatCoins(tax), 'on every sale'),
-    tile('Slots in use', `${r.open.size} of ${r.slots}`, `coins free: ${last ? formatCoins(last.cash) : '–'}`),
+    tile('Slots in use', `${focus.open.size} of ${focus.slots}`, `coins free: ${last ? formatCoins(last.cash) : '–'}`),
   ].join('');
 
-  chart.data.labels = eq.map((p) => p.t);
-  chart.data.datasets[0].data = eq.map((p) => p.value);
-  chart.data.datasets[1].data = eq.map(() => r.capital);
+  r.lanes.forEach((l, k) => { chart.data.datasets[k].data = stats.get(l).eq.map((p) => ({ x: p.t, y: p.value })); });
+  chart.data.datasets[r.lanes.length].data = [{ x: r.from, y: r.capital }, { x: Math.max(r.clock, r.from + HOUR), y: r.capital }];
   chart.update('none');
 
-  const open = [...r.open.values()];
+  if (r.feedShown !== focus.model || focus.feedDirty) {
+    $('r-feed').innerHTML = focus.feed.join('');
+    r.feedShown = focus.model;
+    focus.feedDirty = false;
+  }
+
+  const open = [...focus.open.values()];
   $('r-open').innerHTML = open.length ? `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
       <thead><tr><th>Item</th><th>Stage</th><th class="num">Filled</th><th class="num">Bought at</th><th class="num">Selling at</th><th class="num">Waiting</th></tr></thead>
@@ -217,7 +333,7 @@ function render(r) {
         <td class="num">${formatCoins(tr.entry)}</td>
         <td class="num">${formatCoins(tr.target)}</td>
         <td class="num">${Math.max(0, Math.round((r.clock - (tr.stage === 'buying' ? tr.placedT : tr.offerT)) / HOUR))}h</td></tr>`).join('')}</tbody>
-    </table></div></div>` : `<p class="dim" style="margin:0">${r.shown ? 'Nothing on the books right now – waiting for a trade worth a slot.' : 'Looking for its first trade…'}</p>`;
+    </table></div></div>` : `<p class="dim" style="margin:0">${focus.shown ? 'Nothing on the books right now – waiting for a trade worth a slot.' : 'Looking for its first trade…'}</p>`;
 
   $('r-trades').innerHTML = closed.length ? `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
@@ -230,24 +346,26 @@ function render(r) {
     </table></div></div>` : '<p class="dim" style="margin:0">None yet.</p>';
 }
 
-function setupChart() {
+function setupChart(r) {
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   if (chart) chart.destroy();
+  const styles = laneStyles(r.lanes);
+  const many = r.lanes.length > 1;
   chart = new window.Chart($('r-chart'), {
     type: 'line',
-    data: { labels: [], datasets: [
-      { label: 'Worth', data: [], borderColor: css('--accent'), backgroundColor: css('--accent'), borderWidth: 2, pointRadius: 0, tension: 0.15 },
+    data: { datasets: [
+      ...r.lanes.map((l, k) => ({ label: many ? modelName(l.model) : 'Worth', data: [], borderColor: styles[k].color, backgroundColor: styles[k].color, borderDash: styles[k].dash, borderWidth: 2, pointRadius: 0, tension: 0.15 })),
       { label: 'Starting capital', data: [], borderColor: css('--text-3'), borderDash: [4, 4], borderWidth: 1, pointRadius: 0 },
     ] },
     options: {
-      responsive: true, maintainAspectRatio: false, animation: false,
-      interaction: { mode: 'index', intersect: false },
+      responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
+      interaction: { mode: 'x', intersect: false },
       plugins: {
         legend: { labels: { color: css('--text-2'), boxWidth: 12 } },
-        tooltip: { callbacks: { title: (items) => formatLocalShort(Number(items[0].label)), label: (c) => `${c.dataset.label}: ${formatCoins(c.parsed.y)}` } },
+        tooltip: { filter: (c) => c.datasetIndex < r.lanes.length, callbacks: { title: (items) => formatLocalShort(items[0].parsed.x), label: (c) => `${c.dataset.label}: ${formatCoins(c.parsed.y)}` } },
       },
       scales: {
-        x: { ticks: { color: css('--text-3'), maxTicksLimit: 8, callback: (v, i, ticks) => formatLocalShort(Number(chart.data.labels[i])) }, grid: { color: css('--line') } },
+        x: { type: 'linear', min: r.from, max: r.end, ticks: { color: css('--text-3'), maxTicksLimit: 8, callback: (v) => formatLocalShort(Number(v)) }, grid: { color: css('--line') } },
         y: { ticks: { color: css('--text-3'), callback: (v) => formatCoinsShort(v) }, grid: { color: css('--line') } },
       },
     },
