@@ -87,6 +87,18 @@ $('r-pause').addEventListener('click', () => {
   $('r-pause').textContent = run.playing ? 'Pause' : 'Resume';
 });
 $('r-speed').addEventListener('change', () => { if (run) run.minPerDay = Number($('r-speed').value); });
+// Skip to the end: play as fast as the chunks arrive (forecasts made ahead of time make that seconds).
+$('r-skip').addEventListener('click', () => {
+  if (!run) return;
+  run.minPerDay = 0;
+  run.playing = true;
+  $('r-speed').value = '0';
+  $('r-pause').textContent = 'Pause';
+});
+$('r-presets').addEventListener('click', (e) => {
+  const days = Number(e.target.closest('[data-ago]')?.dataset.ago);
+  if (days) $('r-start').value = toLocalInput(Math.floor((Date.now() - days * DAY) / HOUR) * HOUR);
+});
 
 function start() {
   const from = Math.floor(new Date($('r-start').value).getTime() / HOUR) * HOUR;
@@ -112,6 +124,7 @@ function start() {
   };
   $('replay-body').hidden = false;
   $('r-pause').hidden = false;
+  $('r-skip').hidden = false;
   $('r-pause').textContent = 'Pause';
   $('r-go').textContent = 'Start again';
   $('r-feed').innerHTML = '';
@@ -129,7 +142,7 @@ function start() {
 function waitingText(r) {
   const behind = live(r).filter((l) => l.fetching && l.loadedTo <= r.clock + HOUR);
   const names = behind.map((l) => modelName(l.model)).join(', ');
-  return `${names || 'The models'} ${behind.length === 1 ? 'is' : 'are'} trading the next 6 hours – a stretch replayed for the first time takes ~10–40 s per 6 hours a model; runs over it after that are near-instant.`;
+  return `${names || 'The models'} ${behind.length === 1 ? 'is' : 'are'} trading the next 6 hours… Stretches whose forecasts are made ahead of time load in about a second; one that is not yet (the last 30 days are being filled in, newest first) takes ~10–40 s per 6 hours a model the first time.`;
 }
 
 /** Lanes still running – a lane whose request failed drops out rather than freezing the clock. */
@@ -183,8 +196,9 @@ function frame(r, now) {
   const dt = now - r.lastFrame;
   r.lastFrame = now;
   if (r.playing && r.clock < r.end && live(r).length) {
-    const simPerReal = DAY / (r.minPerDay * 60_000);
-    r.clock = Math.min(r.clock + dt * simPerReal, loadedTo(r), r.end);
+    // 0 is "as fast as it loads": the clock runs straight to whatever every model has traded.
+    const step = r.minPerDay > 0 ? dt * (DAY / (r.minPerDay * 60_000)) : Infinity;
+    r.clock = Math.min(r.clock + step, loadedTo(r), r.end);
   }
   // Ask for the next chunk well before the clock reaches the end of what is loaded – every lane
   // after the first waits for the item list the first one fixes.
@@ -280,7 +294,7 @@ function render(r) {
     : done ? 'Finished.'
     : r.clock >= loadedTo(r) - 1 && r.lanes.some((l) => l.fetching) ? waitingText(r)
     : r.playing ? '' : 'Paused.';
-  if (done) $('r-pause').hidden = true;
+  if (done) { $('r-pause').hidden = true; $('r-skip').hidden = true; }
 
   const stats = new Map(r.lanes.map((l) => [l, laneStats(r, l)]));
   const styles = laneStyles(r.lanes);
