@@ -11,6 +11,7 @@ import { callWorker } from './api.js';
 import { formatCoins as coinsExact, formatLocalShort, formatPctSigned, itemLabel, modelName, esc, signClass } from './format.js';
 import { itemHref } from './shell.js';
 import { getSettings, parseCoins, formatCoinsShort } from './settings.js';
+import { morph } from './morph.js';
 
 const HOUR = 3_600_000;
 /** Whole coins from 1,000 up – a tenth of a coin means nothing on a 100m worth – exact below. */
@@ -18,21 +19,12 @@ const formatCoins = (n) => coinsExact(Number.isFinite(n) && Math.abs(n) >= 1000 
 const DAY = 24 * HOUR;
 const $ = (id) => document.getElementById(id);
 
-// The live parts of the page are redrawn several times a second while a replay plays. Replacing a
-// button or link under the pointer restarts its hover state (the flicker) and loses a click whose
-// press and release land on different copies of it. So a part is rewritten only when its markup
-// changed, and never while the pointer is on something clickable inside it – it catches up on the
-// next frame after the pointer leaves.
+// The live parts of the page are redrawn several times a second while a replay plays: each is
+// updated in place (morph.js), so what is under the pointer keeps its hover and takes its click.
 const written = new WeakMap();
-let hot = null; // the link, button or field under the pointer
-document.addEventListener('pointerover', (e) => { hot = e.target.closest?.('a, button, select, input, label') ?? null; });
-document.addEventListener('pointerout', (e) => { if (!e.relatedTarget) hot = null; });
-// A tap leaves no pointer behind: let go once its click has landed.
-document.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') setTimeout(() => { hot = null; }, 400); });
-const busy = (el) => hot !== null && el.contains(hot);
 function setHtml(el, html) {
-  if (written.get(el) === html || busy(el)) return;
-  el.innerHTML = html;
+  if (written.get(el) === html) return;
+  morph(el, html);
   written.set(el, html);
 }
 
@@ -92,7 +84,6 @@ $('r-focus').addEventListener('click', (e) => {
   if (!id || !run) return;
   run.focus = id;
   run.feedShown = null; // redraw the feed for the newly focused model
-  hot = null; // the clicked tab is about to be redrawn pressed
   lastRender = 0;
 });
 
@@ -373,7 +364,7 @@ function render(r) {
         <tbody>${r.lanes.map((l, k) => {
           const st = stats.get(l);
           const p = st.worth - r.capital;
-          return `<tr>
+          return `<tr data-key="${esc(l.model)}">
             <td class="key"><span class="swatch" style="--c:${styles[k].color}"></span>${esc(modelName(l.model))}${!l.error && st.worth === best && r.clock > r.from ? ' <span class="chip chip-accent">ahead</span>' : ''}${l.inSample ? ' <span class="chip">seen before</span>' : ''}</td>
             <td class="num">${formatCoins(st.worth)}</td>
             <td class="num ${signClass(p)}">${p >= 0 ? '+' : ''}${formatCoins(p)} (${formatPctSigned(p / r.capital, 2)})</td>
@@ -384,7 +375,7 @@ function render(r) {
             <td class="num">${formatCoins(st.tax)}</td></tr>`;
         }).join('')}</tbody>
       </table></div></div>${failedNote}`);
-    setHtml($('r-focus'), r.lanes.map((l) => `<button class="tab" type="button" data-focus="${esc(l.model)}" aria-pressed="${l === focus}">${esc(modelName(l.model))}</button>`).join(''));
+    setHtml($('r-focus'), r.lanes.map((l) => `<button class="tab" type="button" data-key="${esc(l.model)}" data-focus="${esc(l.model)}" aria-pressed="${l === focus}">${esc(modelName(l.model))}</button>`).join(''));
   }
 
   const st = stats.get(focus);
@@ -413,7 +404,7 @@ function render(r) {
     feed.innerHTML = focus.feed.join('');
     r.feedShown = focus.model;
     r.feedCount = focus.feedTotal;
-  } else if (fresh > 0 && !busy(feed)) {
+  } else if (fresh > 0) {
     feed.insertAdjacentHTML('afterbegin', focus.feed.slice(0, fresh).join(''));
     while (feed.children.length > FEED_MAX) feed.lastElementChild.remove();
     r.feedCount = focus.feedTotal;
@@ -423,7 +414,7 @@ function render(r) {
   setHtml($('r-open'), open.length ? `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
       <thead><tr><th>Item</th><th>Stage</th><th class="num">Filled</th><th class="num">Bought at</th><th class="num">Selling at</th><th class="num">Waiting</th></tr></thead>
-      <tbody>${open.map((tr) => `<tr>
+      <tbody>${open.map((tr) => `<tr data-key="${tr.id}">
         <td>${name(tr.item)}</td>
         <td>${tr.stage === 'buying' ? 'Buy order' : 'Sell offer'}</td>
         <td class="num">${units(tr.done)} / ${units(tr.qty)}</td>
@@ -435,7 +426,7 @@ function render(r) {
   setHtml($('r-trades'), closed.length ? `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
       <thead><tr><th>Item</th><th class="num">Units</th><th class="num">Bought</th><th class="num">Sold for</th><th class="num">Net</th><th class="num">Expected</th><th class="num">Fill</th><th class="num">Held</th></tr></thead>
-      <tbody>${closed.slice(0, 100).map((t) => `<tr>
+      <tbody>${closed.slice(0, 100).map((t) => `<tr data-key="${t.id}">
         <td>${name(t.item)}</td><td class="num">${units(t.qty)}</td><td class="num">${formatCoins(t.entry)}</td>
         <td class="num">${formatCoins(t.proceeds / t.qty)}</td>
         <td class="num ${signClass(t.net)}">${t.net >= 0 ? '+' : ''}${formatCoins(t.net)} (${formatPctSigned(t.pct / 100, 1)})</td>
