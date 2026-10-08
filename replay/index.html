@@ -67,25 +67,25 @@
           <label class="field"><span class="label">Speed</span>
             <select class="input" id="r-speed"><option value="0">Max</option><option value="0.0833">5 s / day</option><option value="0.1667">10 s / day</option><option value="0.5" selected>30 s / day</option><option value="1">1 min / day</option><option value="2">2 min / day</option><option value="5">5 min / day</option><option value="10">10 min / day</option></select></label>
         </div>
-        <div class="model-picker replay-models" role="group" aria-label="Start from">
-          <span class="label">Start</span>
+        <div class="model-picker replay-models" role="group" aria-label="Go back">
+          <span class="label">Go back</span>
           <div class="tabs" id="r-presets">
-            <button class="tab" type="button" data-ago="1">1 day ago</button>
-            <button class="tab" type="button" data-ago="3">3 days ago</button>
-            <button class="tab" type="button" data-ago="7">1 week ago</button>
-            <button class="tab" type="button" data-ago="14">2 weeks ago</button>
-            <button class="tab" type="button" data-ago="30">30 days ago</button>
+            <button class="tab" type="button" data-ago="1" aria-pressed="false">1 day</button>
+            <button class="tab" type="button" data-ago="3" aria-pressed="false">3 days</button>
+            <button class="tab" type="button" data-ago="7" aria-pressed="false">1 week</button>
+            <button class="tab" type="button" data-ago="14" aria-pressed="false">2 weeks</button>
+            <button class="tab" type="button" data-ago="30" aria-pressed="false">30 days</button>
           </div>
         </div>
         <div class="model-picker replay-models" role="group" aria-label="Models to replay">
           <span class="label">Models</span>
           <div class="tabs" id="r-models"><button class="tab" type="button" aria-pressed="true">Faunus 3.0</button></div>
-          <span class="dimmer">pick up to 6 – each trades the same items with the same capital</span>
+          <span class="dimmer">up to 6, same items and capital</span>
         </div>
         <div class="replay-actions">
           <button class="btn btn-primary" id="r-go" type="button">Start replay</button>
           <button class="btn" id="r-pause" type="button" hidden>Pause</button>
-          <button class="btn" id="r-skip" type="button" hidden>Skip to the end</button>
+          <button class="btn" id="r-skip" type="button" hidden>Skip to end</button>
           <span class="dim" id="r-note"></span>
         </div>
       </div>

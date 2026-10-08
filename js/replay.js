@@ -18,6 +18,24 @@ const formatCoins = (n) => coinsExact(Number.isFinite(n) && Math.abs(n) >= 1000 
 const DAY = 24 * HOUR;
 const $ = (id) => document.getElementById(id);
 
+// The live parts of the page are redrawn several times a second while a replay plays. Replacing a
+// button or link under the pointer restarts its hover state (the flicker) and loses a click whose
+// press and release land on different copies of it. So a part is rewritten only when its markup
+// changed, and never while the pointer is on something clickable inside it – it catches up on the
+// next frame after the pointer leaves.
+const written = new WeakMap();
+let hot = null; // the link, button or field under the pointer
+document.addEventListener('pointerover', (e) => { hot = e.target.closest?.('a, button, select, input, label') ?? null; });
+document.addEventListener('pointerout', (e) => { if (!e.relatedTarget) hot = null; });
+// A tap leaves no pointer behind: let go once its click has landed.
+document.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') setTimeout(() => { hot = null; }, 400); });
+const busy = (el) => hot !== null && el.contains(hot);
+function setHtml(el, html) {
+  if (written.get(el) === html || busy(el)) return;
+  el.innerHTML = html;
+  written.set(el, html);
+}
+
 let run = null; // the replay in progress
 let chart = null;
 let models = []; // GET /models: { id, isDefault, training }
@@ -74,6 +92,7 @@ $('r-focus').addEventListener('click', (e) => {
   if (!id || !run) return;
   run.focus = id;
   run.feedShown = null; // redraw the feed for the newly focused model
+  hot = null; // the clicked tab is about to be redrawn pressed
   lastRender = 0;
 });
 
@@ -86,19 +105,31 @@ $('r-pause').addEventListener('click', () => {
   run.playing = !run.playing;
   $('r-pause').textContent = run.playing ? 'Pause' : 'Resume';
 });
-$('r-speed').addEventListener('change', () => { if (run) run.minPerDay = Number($('r-speed').value); });
+$('r-speed').addEventListener('change', () => {
+  $('r-skip').disabled = $('r-speed').value === '0';
+  if (run) run.minPerDay = Number($('r-speed').value);
+});
 // Skip to the end: play as fast as the chunks arrive (forecasts made ahead of time make that seconds).
 $('r-skip').addEventListener('click', () => {
   if (!run) return;
   run.minPerDay = 0;
   run.playing = true;
   $('r-speed').value = '0';
+  $('r-skip').disabled = true; // already as fast as it goes
   $('r-pause').textContent = 'Pause';
 });
 $('r-presets').addEventListener('click', (e) => {
   const days = Number(e.target.closest('[data-ago]')?.dataset.ago);
-  if (days) $('r-start').value = toLocalInput(Math.floor((Date.now() - days * DAY) / HOUR) * HOUR);
+  if (!days) return;
+  $('r-start').value = toLocalInput(Math.floor((Date.now() - days * DAY) / HOUR) * HOUR);
+  markPreset(days);
 });
+/** Shows which "go back" button the start time came from; a hand-typed start clears it. */
+function markPreset(days) {
+  for (const b of $('r-presets').querySelectorAll('[data-ago]')) b.setAttribute('aria-pressed', String(Number(b.dataset.ago) === days));
+}
+$('r-start').addEventListener('input', () => markPreset(null));
+markPreset(7);
 
 function start() {
   const from = Math.floor(new Date($('r-start').value).getTime() / HOUR) * HOUR;
@@ -115,16 +146,17 @@ function start() {
   run = {
     from, end, capital, flipper: Number($('r-flipper').value),
     minPerDay: Number($('r-speed').value), clock: from, universe: null, playing: true,
-    stopped: false, mayors: [], lastFrame: performance.now(), focus: ids[0], feedShown: null,
+    stopped: false, mayors: [], lastFrame: performance.now(), focus: ids[0], feedShown: null, feedCount: 0,
     lanes: ids.map((model) => ({
       model, state: null, next: from, loadedTo: from, events: [], equity: [], shown: 0, fetching: false,
-      error: null, open: new Map(), trades: [], feed: [], slots: 14,
+      error: null, open: new Map(), trades: [], feed: [], feedTotal: 0, slots: 14,
       inSample: trainedTo(model) !== null && from < trainedTo(model),
     })),
   };
   $('replay-body').hidden = false;
   $('r-pause').hidden = false;
   $('r-skip').hidden = false;
+  $('r-skip').disabled = $('r-speed').value === '0';
   $('r-pause').textContent = 'Pause';
   $('r-go').textContent = 'Start again';
   $('r-feed').innerHTML = '';
@@ -142,7 +174,7 @@ function start() {
 function waitingText(r) {
   const behind = live(r).filter((l) => l.fetching && l.loadedTo <= r.clock + HOUR);
   const names = behind.map((l) => modelName(l.model)).join(', ');
-  return `${names || 'The models'} ${behind.length === 1 ? 'is' : 'are'} trading the next 6 hours… Stretches whose forecasts are made ahead of time load in about a second; one that is not yet (the last 30 days are being filled in, newest first) takes ~10–40 s per 6 hours a model the first time.`;
+  return `Waiting for ${names || 'the models'} to trade the next 6 hours… About a second where forecasts are ready, ~10–40 s where they are not yet.`;
 }
 
 /** Lanes still running – a lane whose request failed drops out rather than freezing the clock. */
@@ -180,7 +212,9 @@ async function fetchChunk(r, l) {
     l.next = d.next;
     l.loadedTo = d.to;
     l.events.push(...d.events);
-    l.equity.push(...d.equity);
+    // A chunk can repeat the hour the last one ended on; a second point at the same time would
+    // show that model twice in the chart's tooltip.
+    for (const p of d.equity) if (!l.equity.length || p.t > l.equity.at(-1).t) l.equity.push(p);
     for (const m of d.mayors || []) if (!r.mayors.some((x) => x.termStart === m.termStart)) r.mayors.push(m);
   } catch (err) {
     l.error = 'The worker did not respond – check your connection and start again.';
@@ -227,8 +261,8 @@ function apply(r, l) {
     lines.push(feedLine(e));
   }
   if (lines.length) {
-    l.feed = [...lines.reverse(), ...l.feed].slice(0, 300);
-    l.feedDirty = true;
+    l.feed = [...lines.reverse(), ...l.feed].slice(0, FEED_MAX);
+    l.feedTotal += lines.length;
   }
 }
 
@@ -277,6 +311,7 @@ function feedLine(e) {
   return `<div class="replay-line replay-${esc(e.kind)}">${when}<span>${text}</span></div>`;
 }
 
+const FEED_MAX = 300;
 let lastRender = 0;
 function render(r) {
   const now = performance.now();
@@ -307,14 +342,14 @@ function render(r) {
   $('r-insample').hidden = !inSample.length;
   const list = inSample.map((l) => `<b>${esc(modelName(l.model))}</b> (trained on prices up to ${esc(formatLocalShort(trainedTo(l.model)))})`);
   const one = inSample.length === 1;
-  $('r-insample').innerHTML = inSample.length
+  setHtml($('r-insample'), inSample.length
     ? `${list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]} ${one ? 'has' : 'have'} seen this stretch before, so ${one ? 'its' : 'their'} result here will look better than it would live. Start after that to compare fairly.`
-    : '';
+    : '');
 
   const failedNote = failed.length && live(r).length ? `<p class="dimmer table-note">Stopped early: ${failed.map((l) => `${esc(modelName(l.model))} (${esc(l.error)})`).join('; ')}.</p>` : '';
   if (many) {
     const best = Math.max(...r.lanes.filter((l) => !l.error).map((l) => stats.get(l).worth));
-    $('r-compare').innerHTML = `
+    setHtml($('r-compare'), `
       <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
         <thead><tr><th>Model</th><th class="num">Worth</th><th class="num">Profit</th><th class="num">Banked</th><th class="num">Trades won</th><th class="num">Typical fill</th><th class="num">Typical hold</th><th class="num">Tax paid</th></tr></thead>
         <tbody>${r.lanes.map((l, k) => {
@@ -330,14 +365,14 @@ function render(r) {
             <td class="num">${st.hold === null ? '–' : `${st.hold.toFixed(1)}h`}</td>
             <td class="num">${formatCoins(st.tax)}</td></tr>`;
         }).join('')}</tbody>
-      </table></div></div>${failedNote}`;
-    $('r-focus').innerHTML = r.lanes.map((l) => `<button class="tab" type="button" data-focus="${esc(l.model)}" aria-pressed="${l === focus}">${esc(modelName(l.model))}</button>`).join('');
+      </table></div></div>${failedNote}`);
+    setHtml($('r-focus'), r.lanes.map((l) => `<button class="tab" type="button" data-focus="${esc(l.model)}" aria-pressed="${l === focus}">${esc(modelName(l.model))}</button>`).join(''));
   }
 
   const st = stats.get(focus);
   const { worth, closed, wins, realised, tax, last } = st;
   const tile = (label, value, note = '', cls = '') => `<div class="stat"><span class="label">${esc(label)}</span><span class="value ${cls}">${value}</span><p class="note">${note}</p></div>`;
-  $('r-stats').innerHTML = [
+  setHtml($('r-stats'), [
     tile('Worth', formatCoins(worth), `started with ${formatCoins(r.capital)}`),
     tile('Profit', `${worth - r.capital >= 0 ? '+' : ''}${formatCoins(worth - r.capital)}`, formatPctSigned((worth - r.capital) / r.capital, 2), signClass(worth - r.capital)),
     tile('Banked', `${realised >= 0 ? '+' : ''}${formatCoins(realised)}`, `from ${closed.length} finished trade${closed.length === 1 ? '' : 's'}`, signClass(realised)),
@@ -346,20 +381,28 @@ function render(r) {
     tile('Typical hold', st.hold === null ? '–' : `${st.hold.toFixed(1)}h`, 'from filled to sold'),
     tile('Tax paid', formatCoins(tax), 'on every sale'),
     tile('Slots in use', `${focus.open.size} of ${focus.slots}`, `coins free: ${last ? formatCoins(last.cash) : '–'}`),
-  ].join('');
+  ].join(''));
 
   r.lanes.forEach((l, k) => { chart.data.datasets[k].data = stats.get(l).eq.map((p) => ({ x: p.t, y: p.value })); });
   chart.data.datasets[r.lanes.length].data = [{ x: r.from, y: r.capital }, { x: Math.max(r.clock, r.from + HOUR), y: r.capital }];
   chart.update('none');
 
-  if (r.feedShown !== focus.model || focus.feedDirty) {
-    $('r-feed').innerHTML = focus.feed.join('');
+  // The feed only grows at the top: new lines are added there and the oldest dropped, so the
+  // lines already shown (and their links) are never replaced.
+  const feed = $('r-feed');
+  const fresh = focus.feedTotal - r.feedCount;
+  if (r.feedShown !== focus.model || fresh >= FEED_MAX) {
+    feed.innerHTML = focus.feed.join('');
     r.feedShown = focus.model;
-    focus.feedDirty = false;
+    r.feedCount = focus.feedTotal;
+  } else if (fresh > 0 && !busy(feed)) {
+    feed.insertAdjacentHTML('afterbegin', focus.feed.slice(0, fresh).join(''));
+    while (feed.children.length > FEED_MAX) feed.lastElementChild.remove();
+    r.feedCount = focus.feedTotal;
   }
 
   const open = [...focus.open.values()];
-  $('r-open').innerHTML = open.length ? `
+  setHtml($('r-open'), open.length ? `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
       <thead><tr><th>Item</th><th>Stage</th><th class="num">Filled</th><th class="num">Bought at</th><th class="num">Selling at</th><th class="num">Waiting</th></tr></thead>
       <tbody>${open.map((tr) => `<tr>
@@ -369,9 +412,9 @@ function render(r) {
         <td class="num">${formatCoins(tr.entry)}</td>
         <td class="num">${formatCoins(tr.target)}</td>
         <td class="num">${Math.max(0, Math.round((r.clock - (tr.stage === 'buying' ? tr.placedT : tr.offerT)) / HOUR))}h</td></tr>`).join('')}</tbody>
-    </table></div></div>` : `<p class="dim" style="margin:0">${focus.shown ? 'Nothing on the books right now – waiting for a trade worth a slot.' : 'Looking for its first trade…'}</p>`;
+    </table></div></div>` : `<p class="dim" style="margin:0">${focus.shown ? 'Nothing on the books – waiting for a trade worth a slot.' : 'Looking for its first trade…'}</p>`);
 
-  $('r-trades').innerHTML = closed.length ? `
+  setHtml($('r-trades'), closed.length ? `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
       <thead><tr><th>Item</th><th class="num">Units</th><th class="num">Bought</th><th class="num">Sold for</th><th class="num">Net</th><th class="num">Expected</th><th class="num">Fill</th><th class="num">Held</th></tr></thead>
       <tbody>${closed.slice(0, 100).map((t) => `<tr>
@@ -379,7 +422,18 @@ function render(r) {
         <td class="num">${formatCoins(t.proceeds / t.qty)}</td>
         <td class="num ${signClass(t.net)}">${t.net >= 0 ? '+' : ''}${formatCoins(t.net)} (${formatPctSigned(t.pct / 100, 1)})</td>
         <td class="num dim">${formatPctSigned(t.expectPct / 100, 1)}</td><td class="num">${t.fillHours}h</td><td class="num">${t.holdHours}h</td></tr>`).join('')}</tbody>
-    </table></div></div>` : '<p class="dim" style="margin:0">None yet.</p>';
+    </table></div></div>` : '<p class="dim" style="margin:0">None yet.</p>');
+}
+
+/** Chart ticks on round local times – every 6 or 12 hours, or every 1–5 days – about 6 of them. */
+function timeTicks(from, to) {
+  const step = [6, 12, 24, 48, 72, 120].map((h) => h * HOUR).find((st) => (to - from) / st <= 7) ?? 7 * DAY;
+  const d = new Date(from);
+  d.setMinutes(0, 0, 0);
+  d.setHours(step < DAY ? Math.ceil(d.getHours() / (step / HOUR)) * (step / HOUR) : 24); // the next round hour, or midnight
+  const out = [];
+  for (let t = d.getTime(); t <= to; t += step) if (t >= from) out.push({ value: t });
+  return out;
 }
 
 function setupChart(r) {
@@ -398,10 +452,12 @@ function setupChart(r) {
       interaction: { mode: 'x', intersect: false },
       plugins: {
         legend: { labels: { color: css('--text-2'), boxWidth: 12 } },
-        tooltip: { filter: (c) => c.datasetIndex < r.lanes.length, callbacks: { title: (items) => formatLocalShort(items[0].parsed.x), label: (c) => `${c.dataset.label}: ${formatCoins(c.parsed.y)}` } },
+        // One line per model: with an hour's points a pixel or two apart, the pointer can sit on
+        // two of them at once, so only the later of a model's points is kept.
+        tooltip: { filter: (c, i, all) => c.datasetIndex < r.lanes.length && !all.some((o, j) => j > i && o.datasetIndex === c.datasetIndex), callbacks: { title: (items) => formatLocalShort(items[0].parsed.x), label: (c) => `${c.dataset.label}: ${formatCoins(c.parsed.y)}` } },
       },
       scales: {
-        x: { type: 'linear', min: r.from, max: r.end, ticks: { color: css('--text-3'), maxTicksLimit: 8, callback: (v) => formatLocalShort(Number(v)) }, grid: { color: css('--line') } },
+        x: { type: 'linear', min: r.from, max: r.end, afterBuildTicks: (axis) => { axis.ticks = timeTicks(r.from, r.end); }, ticks: { color: css('--text-3'), maxRotation: 0, callback: (v) => formatLocalShort(Number(v)) }, grid: { color: css('--line') } },
         y: { ticks: { color: css('--text-3'), callback: (v) => formatCoinsShort(v) }, grid: { color: css('--line') } },
       },
     },
