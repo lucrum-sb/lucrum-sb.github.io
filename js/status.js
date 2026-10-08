@@ -69,7 +69,7 @@ function sweepCard(sweep, now) {
   return `
     <div class="grid grid-4">
       ${stat('Skill vs flat price', formatPctSigned(m.skill, 1), signClass(m.skill), `median ${formatPctSigned(m.medianSkill, 1)}`)}
-      ${base ? stat('Previous model (Saturn 1.0)', formatPctSigned(base.skill, 1), signClass(base.skill), 'same windows, own-history model alone') : ''}
+      ${base ? stat('Previous model (Saturn 1)', formatPctSigned(base.skill, 1), signClass(base.skill), 'same windows, own-history model alone') : ''}
       ${stat('Direction right', formatPct(m.directionalAccuracy, 0), '', 'share of points where the forecast got the move\'s sign right')}
       ${stat('Simulated trades', formatInt(m.trades), '', m.winRate === null || m.winRate === undefined ? 'no trades taken' : `${formatPct(m.winRate, 0)} won`)}
       ${stat('Runs scored', formatInt(m.scored), '', skipped ? `skipped: ${skipped}` : `${formatInt(sweep.items)} items × ${formatInt(sweep.starts)} start points`)}

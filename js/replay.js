@@ -87,7 +87,7 @@ $('r-focus').addEventListener('click', (e) => {
   lastRender = 0;
 });
 
-/** The last moment a model's training saw, or null for one that was not trained (Saturn 1.0). */
+/** The last moment a model's training saw, or null for one that was not trained (Saturn 1). */
 const trainedTo = (id) => models.find((m) => m.id === id)?.training?.to ?? null;
 
 $('r-go').addEventListener('click', start);

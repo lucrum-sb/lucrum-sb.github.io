@@ -215,7 +215,7 @@ function releaseHtml(models) {
     best[m.id] = Object.fromEntries(cols.map(([k]) => [k, bestText(group.map((o) => o.training.holdout[k]), (v) => fmt(k, v), { positive: k !== 'direction' })]));
   }
   return `
-    <p class="dim card-lede">Trained up to a cut-off, scored on the 28 unseen days after it. Faunus 2.0 on are tested on every item, earlier models on the top 271, so blue marks the best within each group; the scoreboard compares across them.</p>
+    <p class="dim card-lede">Trained up to a cut-off, scored on the 28 unseen days after it. Faunus 2 on are tested on every item, earlier models on the top 271, so blue marks the best within each group; the scoreboard compares across them.</p>
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
       <thead><tr><th>Model</th>${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Items</th></tr></thead>
       <tbody>${rows.map((m) => { const h = m.training.holdout; return `<tr><td class="key">${esc(modelName(m.id))}</td>${cols.map(([k, label]) => `<td class="num ${k === 'direction' ? '' : signClass(h[k] ?? 0)}${Number.isFinite(h[k]) && fmt(k, h[k]) === best[m.id][k] ? ' best' : ''}" data-label="${label}">${fmt(k, h[k])}</td>`).join('')}<td class="num dimmer" data-label="Items">${m.training.items ? formatInt(m.training.items) : '–'}</td></tr>`; }).join('')}</tbody>
