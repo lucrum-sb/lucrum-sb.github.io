@@ -199,7 +199,7 @@ function releaseHtml(models) {
   const fmt = (k, v) => (v === null || v === undefined ? '–' : k === 'direction' ? formatPct(v, 0) : pct(v));
   // Higher is better in every column; the best is marked as on the scoreboard – but only among
   // models that sat the same test (same items, same held-out month), since a harder test is not a
-  // worse model: Faunus 3.0's 271 liquid items would otherwise outshine every all-item model.
+  // worse model: Silvanus 2.2's 271 liquid items would otherwise outshine every all-item model.
   const testOf = (m) => `${m.training.items}:${m.training.testExamples ?? ''}`;
   const best = {};
   for (const m of rows) {
@@ -207,7 +207,7 @@ function releaseHtml(models) {
     best[m.id] = Object.fromEntries(cols.map(([k]) => [k, bestOf(group.map((o) => o.training.holdout[k]))]));
   }
   return `
-    <p class="dim card-lede">Trained up to a cut-off, scored on the 28 unseen days after it. Faunus 3.1 on are tested on every item, earlier models on the top 271, so blue marks the best within each group; the scoreboard compares across them.</p>
+    <p class="dim card-lede">Trained up to a cut-off, scored on the 28 unseen days after it. Faunus 2.0 on are tested on every item, earlier models on the top 271, so blue marks the best within each group; the scoreboard compares across them.</p>
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
       <thead><tr><th>Model</th>${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Items</th></tr></thead>
       <tbody>${rows.map((m) => { const h = m.training.holdout; return `<tr><td class="key">${esc(modelName(m.id))}</td>${cols.map(([k, label]) => `<td class="num ${k === 'direction' ? '' : signClass(h[k] ?? 0)}${Number.isFinite(h[k]) && h[k] === best[m.id][k] ? ' best' : ''}" data-label="${label}">${fmt(k, h[k])}</td>`).join('')}<td class="num dimmer" data-label="Items">${m.training.items ? formatInt(m.training.items) : '–'}</td></tr>`; }).join('')}</tbody>

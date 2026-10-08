@@ -146,7 +146,7 @@ export function itemLabel(id) {
 
 /** Escapes a value before it goes into an innerHTML template. Item ids and worker-authored
  * strings are trusted-ish, but nothing here is worth an injection bug. */
-/** How a page shows a model id (docs/CONTRACTS.md, "Models"): `faunus-3.1` → "Faunus 3.1". */
+/** How a page shows a model id (docs/CONTRACTS.md, "Models"): `faunus-2.0` → "Faunus 2.0". */
 export function modelName(id) {
   return String(id ?? '').replace(/^([a-z])([a-z]*)-(?=\d)/, (_, a, b) => a.toUpperCase() + b + ' ');
 }

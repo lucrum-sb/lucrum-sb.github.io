@@ -131,7 +131,7 @@ function start() {
   if (!(capital > 0)) { note.textContent = 'Enter your capital, e.g. 100m.'; return; }
   const end = Math.min(from + days * DAY, Math.floor((Date.now() - HOUR) / HOUR) * HOUR);
   if (end - from < 6 * HOUR) { note.textContent = 'That is too recent – the replay needs past hours to trade through.'; return; }
-  const ids = picked.length ? picked : ['faunus-3.0'];
+  const ids = picked.length ? picked : ['silvanus-2.2'];
   note.textContent = '';
   if (run) run.stopped = true;
   run = {
