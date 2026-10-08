@@ -322,7 +322,7 @@ function feedLine(e) {
     case 'sell-offer': text = `Flipped to a sell offer: ${units(e.qty)} ${name(e.item)} at ${formatCoins(e.price)}`; break;
     case 'relist': text = `Forecast cooled – moved the ${name(e.item)} sell offer from ${formatCoins(e.from)} down to ${formatCoins(e.price)}`; break;
     case 'sell-fill': text = `Sold ${units(e.qty)} ${name(e.item)} at ${formatCoins(e.price)} – ${units(e.done)} of ${units(e.of)}`; break;
-    case 'forced-sale': text = `<span class="neg">Held 48h without reaching the target – sold ${units(e.qty)} ${name(e.item)} at the market, ${formatCoins(e.price)}</span>`; break;
+    case 'forced-sale': text = `<span class="neg">Held 14 days without reaching the target – sold ${units(e.qty)} ${name(e.item)} at the market, ${formatCoins(e.price)}</span>`; break;
     case 'closed': text = `<b class="${signClass(e.net)}">${e.net >= 0 ? 'Profit' : 'Loss'} ${formatCoins(Math.abs(e.net))}</b> on ${name(e.item)} (${formatPctSigned(e.pct / 100, 1)}, tax ${formatCoins(e.tax)}) – filled in ${e.fillHours}h, held ${e.holdHours}h`; break;
     default: text = esc(e.kind);
   }
