@@ -131,7 +131,7 @@ const loadedTo = (r) => Math.min(...live(r).map((l) => l.loadedTo), r.end);
 async function fetchChunk(r, l) {
   if (l.fetching || l.next >= r.end || r.stopped) return;
   l.fetching = true;
-  const hours = Math.min(12, Math.round((r.end - l.next) / HOUR));
+  const hours = Math.min(6, Math.round((r.end - l.next) / HOUR));
   const body = l.state
     ? { from: l.next, hours, state: l.state, universe: r.universe, model: l.model }
     : { from: l.next, hours, capital: r.capital, flipper: r.flipper, model: l.model, ...(r.universe ? { universe: r.universe } : {}) };
@@ -168,11 +168,11 @@ function frame(r, now) {
     const simPerReal = DAY / (r.minPerDay * 60_000);
     r.clock = Math.min(r.clock + dt * simPerReal, loadedTo(r), r.end);
   }
-  // Ask for the next 12 hours well before the clock reaches the end of what is loaded – every lane
+  // Ask for the next chunk well before the clock reaches the end of what is loaded – every lane
   // after the first waits for the item list the first one fixes.
   for (const l of r.lanes) {
     if (l !== r.lanes[0] && !r.universe) continue;
-    if (!l.fetching && !l.error && l.next < r.end && l.loadedTo - r.clock < 8 * HOUR) fetchChunk(r, l);
+    if (!l.fetching && !l.error && l.next < r.end && l.loadedTo - r.clock < 18 * HOUR) fetchChunk(r, l);
   }
   for (const l of r.lanes) apply(r, l);
   render(r);
@@ -261,7 +261,7 @@ function render(r) {
   const failed = r.lanes.filter((l) => l.error);
   $('r-status').textContent = !live(r).length ? failed[0].error
     : done ? 'Finished.'
-    : r.clock >= loadedTo(r) - 1 && r.lanes.some((l) => l.fetching) ? `${many ? 'The models are' : 'The model is'} trading the next 12 hours…`
+    : r.clock >= loadedTo(r) - 1 && r.lanes.some((l) => l.fetching) ? `${many ? 'The models are' : 'The model is'} trading the next 6 hours…`
     : r.playing ? '' : 'Paused.';
   if (done) $('r-pause').hidden = true;
 
