@@ -458,12 +458,13 @@ function setupChart(r) {
     ] },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
-      interaction: { mode: 'x', intersect: false },
+      // One hour, every model: the hour nearest the pointer, then each model's point at that same
+      // hour (every model's equity is one point an hour from the same start). 'x' mode took every
+      // point within a pixel – on a long replay two or three hours of each model at once.
+      interaction: { mode: 'index', axis: 'x', intersect: false },
       plugins: {
         legend: { labels: { color: css('--text-2'), boxWidth: 12 } },
-        // One line per model: with an hour's points a pixel or two apart, the pointer can sit on
-        // two of them at once, so only the later of a model's points is kept.
-        tooltip: { filter: (c, i, all) => c.datasetIndex < r.lanes.length && !all.some((o, j) => j > i && o.datasetIndex === c.datasetIndex), callbacks: { title: (items) => formatLocalShort(items[0].parsed.x), label: (c) => `${c.dataset.label}: ${formatCoins(c.parsed.y)}` } },
+        tooltip: { filter: (c) => c.datasetIndex < r.lanes.length, callbacks: { title: (items) => formatLocalShort(items[0].parsed.x), label: (c) => `${c.dataset.label}: ${formatCoins(c.parsed.y)}` } },
       },
       scales: {
         x: { type: 'linear', min: r.from, max: r.end, afterBuildTicks: (axis) => { axis.ticks = timeTicks(r.from, r.end); }, ticks: { color: css('--text-3'), maxRotation: 0, callback: (v) => formatLocalShort(Number(v)) }, grid: { color: css('--line') } },
