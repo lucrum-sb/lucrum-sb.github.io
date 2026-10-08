@@ -8,6 +8,7 @@
 import { startWatchlist } from './watchlist.js';
 import { loadItemIds, searchItems } from './catalog.js';
 import { callWorker } from './api.js';
+import { mountComputeToggle } from './compute.js';
 import { itemLabel, formatAge, esc } from './format.js';
 
 const base = document.body.dataset.base || '';
@@ -242,6 +243,7 @@ export function mountStatusStrip(el, extra = {}) {
 
 /* --- Init -------------------------------------------------------------------------------------- */
 
+mountComputeToggle();
 mountThemeToggle();
 mountSearch();
 // Watchlist alerts run on every page, so a rule set on /alerts/ fires wherever the viewer is.

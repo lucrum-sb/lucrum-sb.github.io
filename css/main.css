@@ -281,6 +281,23 @@ code, kbd {
 
 .icon-btn svg { width: 15px; height: 15px; display: block; }
 
+/* Compute on this PC (js/compute.js) – only in a browser opted in with ?compute=pc. */
+.compute-toggle {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  height: 30px;
+  padding: 0 0.6rem;
+  font: inherit;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.compute-toggle:hover:not(:disabled) { border-color: var(--line-strong); color: var(--text); }
+.compute-toggle.on { border-color: var(--accent); color: var(--accent); }
+.compute-toggle:disabled { opacity: 0.5; cursor: default; }
+
 .shell {
   max-width: 1440px;
   margin: 0 auto;

@@ -1,7 +1,8 @@
 // Thin fetch wrapper against the worker – docs/CONTRACTS.md's error shape and account-linking
 // section. No market logic lives here (CLAUDE.md rule 2/hard rule 3): this module only calls
 // endpoints and normalises transport failures, it never computes anything itself.
-//
+import { pcOriginFor, pcFailed } from './compute.js';
+
 // WORKER_ORIGIN: confirmed live at deploy time (mod/CHECKLIST.md). Override for local dev with
 // `window.LUCRUM_WORKER_ORIGIN = 'http://127.0.0.1:8787'` set before this module loads.
 export const WORKER_ORIGIN = window.LUCRUM_WORKER_ORIGIN || 'https://lucrum.lancus.workers.dev';
@@ -39,13 +40,29 @@ export function clearToken() {
 
 /** Calls a worker endpoint and returns the parsed JSON body, whatever the status code – the
  * caller branches on `body.code` per docs/CONTRACTS.md, never on the HTTP status alone. Throws
- * WorkerUnreachableError only when the request never got a response at all. */
+ * WorkerUnreachableError only when the request never got a response at all. `init.compute` names
+ * a kind of work that may run on the worker on Lucas's PC (compute.js) – sent there when he has
+ * switched it on, and to the cloud worker if the PC does not answer. */
 export async function callWorker(path, init = {}) {
+  const { compute, ...rest } = init;
+  const pc = compute ? pcOriginFor(compute) : null;
+  if (pc) {
+    try {
+      return await send(pc, path, rest);
+    } catch (err) {
+      if (!(err instanceof WorkerUnreachableError)) throw err;
+      pcFailed();
+    }
+  }
+  return send(WORKER_ORIGIN, path, rest);
+}
+
+async function send(origin, path, init) {
   let res;
   try {
     const token = storedToken();
     const headers = { ...(init.headers || {}), ...(token ? { authorization: `Bearer ${token}` } : {}) };
-    res = await fetch(`${WORKER_ORIGIN}${path}`, { credentials: 'include', ...init, headers });
+    res = await fetch(`${origin}${path}`, { credentials: 'include', ...init, headers });
   } catch (err) {
     throw new WorkerUnreachableError(err);
   }
