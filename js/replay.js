@@ -118,8 +118,18 @@ function start() {
   $('r-focus-wrap').hidden = ids.length < 2;
   $('r-compare-wrap').hidden = ids.length < 2;
   setupChart(run);
-  fetchChunk(run, run.lanes[0]); // the others start once it has fixed the item list
+  // Every lane starts at once: the item list is the same most-traded ranking whichever model asks,
+  // so none waits on another; the first list back is then handed to every later chunk.
+  for (const l of run.lanes) fetchChunk(run, l);
   requestAnimationFrame((t) => frame(run, t));
+}
+
+/** What the clock is waiting for: which models are still trading the next stretch, and how far
+ * each has got – a first run of a stretch computes its forecasts, ~10–40 s per 6 hours a model. */
+function waitingText(r) {
+  const behind = live(r).filter((l) => l.fetching && l.loadedTo <= r.clock + HOUR);
+  const names = behind.map((l) => modelName(l.model)).join(', ');
+  return `${names || 'The models'} ${behind.length === 1 ? 'is' : 'are'} trading the next 6 hours – a stretch replayed for the first time takes ~10–40 s per 6 hours a model; runs over it after that are near-instant.`;
 }
 
 /** Lanes still running – a lane whose request failed drops out rather than freezing the clock. */
@@ -179,9 +189,6 @@ function frame(r, now) {
   // Ask for the next chunk well before the clock reaches the end of what is loaded – every lane
   // after the first waits for the item list the first one fixes.
   for (const l of r.lanes) {
-    // A failed first lane never fixes the list – the others then pick it themselves (the same
-    // most-traded ranking), rather than waiting for it forever.
-    if (l !== r.lanes[0] && !r.universe && !r.lanes[0].error) continue;
     if (!l.fetching && !l.error && l.next < r.end && l.loadedTo - r.clock < 18 * HOUR) fetchChunk(r, l);
   }
   for (const l of r.lanes) apply(r, l);
@@ -271,7 +278,7 @@ function render(r) {
   const failed = r.lanes.filter((l) => l.error);
   $('r-status').textContent = !live(r).length ? failed[0].error
     : done ? 'Finished.'
-    : r.clock >= loadedTo(r) - 1 && r.lanes.some((l) => l.fetching) ? `${many ? 'The models are' : 'The model is'} trading the next 6 hours…`
+    : r.clock >= loadedTo(r) - 1 && r.lanes.some((l) => l.fetching) ? waitingText(r)
     : r.playing ? '' : 'Paused.';
   if (done) $('r-pause').hidden = true;
 
