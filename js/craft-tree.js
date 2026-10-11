@@ -47,8 +47,14 @@ function inputsOf(step, index, byOutput) {
   return [{ item: step.input, qty: step.inputQty, from: crafted ? 'craft' : 'buy' }];
 }
 
-/** The diagram, or '' for a signal with no steps. */
-export function craftTree(signal) {
+/**
+ * The diagram, or '' for a signal with no steps.
+ * @param {object} signal
+ * @param {{highlight?: string}} [opts] - a search: nodes whose item matches it are marked
+ */
+export function craftTree(signal, { highlight = '' } = {}) {
+  const q = String(highlight).trim().toLowerCase();
+  const hit = (item) => q && `${item} ${nameOf(item)}`.toLowerCase().includes(q);
   const steps = signal && Array.isArray(signal.steps) ? signal.steps : [];
   if (!steps.length) return '';
   const byOutput = new Map(steps.map((s, i) => [s.output, i]));
@@ -62,7 +68,7 @@ export function craftTree(signal) {
   };
 
   const box = (item, qty, kind, meta, bottleneck) => `
-    <div class="ct-node ct-${kind}${bottleneck ? ' ct-bottleneck' : ''}">
+    <div class="ct-node ct-${kind}${bottleneck ? ' ct-bottleneck' : ''}${hit(item) ? ' ct-hit' : ''}">
       <span class="ct-name"><span class="ct-qty num">${qtyText(qty)}×</span>
         <a href="${itemHref(item)}">${esc(nameOf(item))}</a></span>
       <span class="ct-meta">${meta}${bottleneck ? ' · <span class="ct-flag">bottleneck</span>' : ''}</span>

@@ -29,9 +29,14 @@ const SORTS = {
 };
 
 /** Every item a plan touches, for the filter box – the output and each ingredient. */
-function searchText(s) {
-  const ids = [s.item, ...(s.steps || []).flatMap((st) => (st.inputs || [{ item: st.input }]).map((i) => i.item))];
-  return ids.map((id) => `${id} ${itemLabel(id)}`).join(' ').toLowerCase();
+const words = (id) => `${id} ${itemLabel(id)}`.toLowerCase();
+
+/** 'self' when the plan's own item matches the search, 'recipe' when only an ingredient anywhere
+ * in its tree does, else null. */
+function planMatch(s, q) {
+  if (!q || words(s.item).includes(q)) return 'self';
+  const ins = (s.steps || []).flatMap((st) => (st.inputs || [{ item: st.input }]).map((i) => i.item));
+  return ins.some((id) => words(id).includes(q)) ? 'recipe' : null;
 }
 
 function stat(label, value, note = '') {
@@ -57,16 +62,20 @@ function render() {
   if (data.failure) { renderErrorState(slot, data.failure, { what: 'Craft plans' }); count.textContent = ''; return; }
   const q = search.value.trim().toLowerCase();
   const key = SORTS[sortSel.value] || SORTS.score;
-  const list = data.signals
+  // The searched item's own plans first, then every plan that uses it somewhere in its tree.
+  const matched = data.signals
     .filter((s) => depth === 'all' || (depth === 'multi') === ((s.steps || []).length > 1))
-    .filter((s) => !q || searchText(s).includes(q))
-    .sort((a, b) => (key(b) - key(a)) || (a.item < b.item ? -1 : 1));
-  count.textContent = `${list.length} of ${data.signals.length}`;
+    .map((s) => ({ s, hit: planMatch(s, q) }))
+    .filter((x) => x.hit)
+    .sort((x, y) => (x.hit !== y.hit ? (x.hit === 'self' ? -1 : 1) : 0) || (key(y.s) - key(x.s)) || (x.s.item < y.s.item ? -1 : 1));
+  const list = matched.map((x) => x.s);
+  const uses = matched.filter((x) => x.hit === 'recipe').length;
+  count.textContent = `${list.length} of ${data.signals.length}${q && uses ? ` · ${uses} use it as an ingredient` : ''}`;
   if (!list.length) {
     slot.innerHTML = `<p class="empty-state">${data.signals.length ? 'No craft plan matches these filters.' : 'No craft plan currently clears the worker\'s scoring bar.'}</p>`;
     return;
   }
-  slot.innerHTML = `<div class="plan-list">${list.slice(0, shown).map((s, i) => planCard(s, { open: i < 6, taxRate: data.taxRate })).join('')}</div>
+  slot.innerHTML = `<div class="plan-list">${list.slice(0, shown).map((s, i) => planCard(s, { open: i < 6 || Boolean(q), taxRate: data.taxRate, highlight: q })).join('')}</div>
     ${list.length > shown ? `<p style="text-align:center;margin-top:1rem"><button class="btn load-more" type="button" id="more">Show ${Math.min(PAGE, list.length - shown)} more</button></p>` : ''}`;
   const more = document.getElementById('more');
   if (more) more.addEventListener('click', () => { shown += PAGE; render(); });

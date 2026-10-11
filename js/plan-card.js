@@ -24,8 +24,9 @@ const kpi = (label, value, cls = '', note = '') => `
  * @param {string} [opts.tag] - extra chip HTML beside the title
  * @param {boolean} [opts.open] - tree shown without a click
  * @param {number} [opts.taxRate] - the response's tax rate, for the footnote
+ * @param {string} [opts.highlight] - a search, marked where it appears in the tree
  */
-export function planCard(s, { title, tag = '', open = true, taxRate } = {}) {
+export function planCard(s, { title, tag = '', open = true, taxRate, highlight = '' } = {}) {
   const cap = s.capacity || {};
   const fill = s.fillHours;
   const steps = (s.steps || []).length;
@@ -63,7 +64,7 @@ export function planCard(s, { title, tag = '', open = true, taxRate } = {}) {
       <p class="plan-why">${esc(s.why)}</p>
       <details class="plan-tree"${open ? ' open' : ''}>
         <summary>Recipe tree</summary>
-        ${craftTree(s)}
+        ${craftTree(s, { highlight })}
       </details>
       <details class="plan-more">
         <summary>Every field</summary>

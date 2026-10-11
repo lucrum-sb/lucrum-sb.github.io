@@ -21,6 +21,8 @@ const count = document.getElementById('result-count');
 const search = document.getElementById('shard-search');
 const fuseOnly = document.getElementById('fuse-only');
 const sourceNote = document.getElementById('source-note');
+const bestHeading = document.getElementById('best-heading');
+const findNote = document.getElementById('find-note');
 
 let table = null; // GET /shards body or { failure }
 let fusion = null; // GET /signals?type=fusion body or { failure }
@@ -33,6 +35,25 @@ let rowsShown = ROWS;
 
 const byId = () => new Map((table && table.shards ? table.shards : []).map((s) => [s.id, s]));
 const nameOf = (id, map) => (map.get(id) ? map.get(id).name : id.replace(/^SHARD_/, '').toLowerCase().replace(/(^|_)(\w)/g, (_, sp, c) => (sp ? ' ' : '') + c.toUpperCase()));
+
+/* --- Search: a shard matches by its own name, id, code, family or skill, or by any shard in its
+   recipes – its cheapest fusion, and every fusion in its plan's tree. ----------------------------- */
+
+const query = () => search.value.trim().toLowerCase();
+const words = (id, map) => `${id} ${nameOf(id, map)}`.toLowerCase();
+
+/** Every ingredient in a plan's tree. */
+function planInputs(signal) {
+  return (signal ? signal.steps : []).flatMap((st) => (st.inputs || []).map((i) => i.item));
+}
+
+/** 'self' when the shard itself matches, 'recipe' when only an ingredient does, else null. */
+function shardMatch(s, q, map, signal) {
+  if (!q) return 'self';
+  if (`${s.name} ${s.id} ${s.code} ${s.family} ${s.skill}`.toLowerCase().includes(q)) return 'self';
+  const ins = [...(s.fusion ? s.fusion.inputs.map((i) => i.item) : []), ...planInputs(signal)];
+  return ins.some((id) => words(id, map).includes(q)) ? 'recipe' : null;
+}
 
 /* --- Small pieces ----------------------------------------------------------------------------- */
 
@@ -57,7 +78,8 @@ function priceCell(check, side) {
 /** "5 Chill + 5 Solar → 2" – a fusion's ingredients in their fusion amounts. */
 function equation(f, map) {
   if (!f) return '<span class="dimmer">–</span>';
-  const ins = f.inputs.map((i) => `<span class="eq-in"><span class="num">${i.qty}</span> <a href="${itemHref(i.item)}">${esc(nameOf(i.item, map))}</a></span>`);
+  const q = query();
+  const ins = f.inputs.map((i) => `<span class="eq-in${q && words(i.item, map).includes(q) ? ' eq-hit' : ''}"><span class="num">${i.qty}</span> <a href="${itemHref(i.item)}">${esc(nameOf(i.item, map))}</a></span>`);
   return `<span class="eq">${ins.join('<span class="eq-op">+</span>')}<span class="eq-op">&rarr;</span><span class="num">${f.outputQty}</span></span>`;
 }
 
@@ -99,9 +121,10 @@ function renderSummary() {
 function fusionCard(s, i, map) {
   const shard = map.get(s.item) || { name: s.item, code: '', rarity: '' };
   const last = s.steps[s.steps.length - 1];
+  const q = query();
   const ins = (last.inputs || []).map((inp) => {
     const crafted = inp.from === 'craft';
-    return `<div class="fx-in${crafted ? ' fx-fused' : ''}">
+    return `<div class="fx-in${crafted ? ' fx-fused' : ''}${q && words(inp.item, map).includes(q) ? ' fx-hit' : ''}">
         <span class="fx-q num">${inp.qty}&times;</span>
         <a href="${itemHref(inp.item)}">${esc(nameOf(inp.item, map))}</a>
         <span class="fx-p num">${crafted ? `${formatCompact(inp.unitCost)} fused` : `${formatCompact(inp.unitCost)}${checkNote(inp.check, 'buy', formatCompact)}`}</span>
@@ -135,7 +158,7 @@ function fusionCard(s, i, map) {
       </div>
       <details class="fx-tree"><summary>${s.steps.length > 1 ? `Full tree – ${s.steps.length} fusions` : 'Plan and why'}</summary>
         <p class="plan-why">${esc(s.why)}</p>
-        ${craftTree(s)}
+        ${craftTree(s, { highlight: query() })}
       </details>
     </article>`;
 }
@@ -146,10 +169,17 @@ function renderBest() {
   const map = byId();
   // The worker's score, not raw coins an hour: it already discounts a margin too big to be what
   // actually trades and a book that looks manipulated.
-  const list = fusion.signals.slice().sort((a, b) => (b.score - a.score) || (a.item < b.item ? -1 : 1)).slice(0, BEST);
+  // A search shows every fusion plan that makes the shard or uses it anywhere in its tree.
+  const q = query();
+  const hits = fusion.signals.filter((s) => !q || [s.item, ...planInputs(s)].some((id) => words(id, map).includes(q)));
+  const list = hits.sort((a, b) => (b.score - a.score) || (a.item < b.item ? -1 : 1)).slice(0, q ? 24 : BEST);
+  bestHeading.textContent = q ? `Fusions making or using “${search.value.trim()}”` : 'Best fusions now';
+  findNote.textContent = q
+    ? `${hits.length} fusion plan${hits.length === 1 ? '' : 's'}${hits.length > list.length ? `, best ${list.length} shown` : ''} – the table below lists every shard that matches or uses it.`
+    : 'Matches the shard itself and every shard in its recipes.';
   bestSlot.innerHTML = list.length
     ? `<div class="fx-grid">${list.map((s, i) => fusionCard(s, i, map)).join('')}</div>`
-    : '<p class="empty-state">No fusion currently clears the worker\'s scoring bar.</p>';
+    : `<p class="empty-state">${q ? 'No current fusion plan makes or uses that shard.' : 'No fusion currently clears the worker\'s scoring bar.'}</p>`;
 }
 
 /* --- Every shard ------------------------------------------------------------------------------ */
@@ -186,19 +216,25 @@ function renderTable() {
   if (table.failure) { renderErrorState(tableSlot, table.failure, { what: 'The shard table' }); count.textContent = ''; return; }
   const map = byId();
   const signals = new Map((fusion && !fusion.failure ? fusion.signals : []).map((s) => [s.item, s]));
-  const q = search.value.trim().toLowerCase();
+  const q = query();
   const col = COLUMNS.find((c) => c.key === sortKey) || COLUMNS[COLUMNS.length - 1];
   const rows = table.shards
     .filter((s) => filter.rarity === 'all' || s.rarity === filter.rarity)
     .filter((s) => filter.category === 'all' || s.category === filter.category)
     .filter((s) => !fuseOnly.checked || s.cheapest === 'fuse')
-    .filter((s) => !q || `${s.name} ${s.id} ${s.code} ${s.family} ${s.skill}`.toLowerCase().includes(q))
-    .sort((a, b) => {
+    .map((s) => ({ s, hit: shardMatch(s, q, map, signals.get(s.id)) }))
+    .filter((x) => x.hit)
+    .sort((x, y) => {
+      // The searched shard itself first, then the shards that use it.
+      if (x.hit !== y.hit) return x.hit === 'self' ? -1 : 1;
+      const a = x.s;
+      const b = y.s;
       const av = col.get(a);
       const bv = col.get(b);
       if (typeof av === 'string' || typeof bv === 'string') return String(av).localeCompare(String(bv)) * sortDir;
       return ((av ?? -Infinity) - (bv ?? -Infinity)) * sortDir || (a.name < b.name ? -1 : 1);
-    });
+    })
+    .map((x) => x.s);
   count.textContent = `${rows.length} of ${table.shards.length}`;
 
   const head = COLUMNS.map((c) => {
@@ -284,7 +320,7 @@ function tabGroup(id, key) {
 }
 tabGroup('rarity-tabs', 'rarity');
 tabGroup('category-tabs', 'category');
-search.addEventListener('input', renderTable);
+search.addEventListener('input', () => { rowsShown = ROWS; renderBest(); renderTable(); });
 fuseOnly.addEventListener('change', renderTable);
 mountSettingsBar(document.getElementById('settings-bar'));
 let lastCapital = getSettings().capital;

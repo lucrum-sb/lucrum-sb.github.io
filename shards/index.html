@@ -65,13 +65,17 @@
 
       <div class="grid grid-4 summary-strip" id="summary"></div>
 
-      <h2 class="section-heading">Best fusions now</h2>
+      <div class="find-bar">
+        <input class="input" id="shard-search" type="search" autocomplete="off" spellcheck="false"
+               placeholder="Find a shard or ingredient – e.g. Kraken" aria-label="Find a shard, or every fusion that uses it" />
+        <span class="dimmer" id="find-note">Matches the shard itself and every shard in its recipes.</span>
+      </div>
+
+      <h2 class="section-heading" id="best-heading">Best fusions now</h2>
       <div id="best"><p class="loading-state">Loading fusions&hellip;</p></div>
 
       <h2 class="section-heading">Every shard</h2>
       <div class="filter-row shard-controls">
-        <input class="input" id="shard-search" type="search" autocomplete="off" spellcheck="false"
-               placeholder="Filter by shard, family or skill" aria-label="Filter shards" />
         <div class="tabs" id="rarity-tabs" role="group" aria-label="Rarity">
           <button class="tab" data-v="all" aria-pressed="true" type="button">All</button>
           <button class="tab" data-v="common" aria-pressed="false" type="button">C</button>

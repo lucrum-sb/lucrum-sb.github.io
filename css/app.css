@@ -738,7 +738,15 @@ table.ledger .row-note { display: block; font-size: 0.7rem; margin-top: 0.1rem; 
   text-decoration-color: var(--loss); text-decoration-thickness: 1px;
 }
 .accent-c { color: var(--accent); }
-.plan-controls #plan-search, .shard-controls #shard-search { max-width: 18rem; flex: 1 1 12rem; }
+.plan-controls #plan-search { max-width: 18rem; flex: 1 1 12rem; }
+.find-bar { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; margin: 0.25rem 0 0; }
+.find-bar #shard-search { max-width: 26rem; flex: 1 1 16rem; font-size: 0.95rem; padding: 0.6rem 0.8rem; }
+.find-bar .dimmer { font-size: 0.78rem; }
+/* The shard a search matched, inside a recipe. */
+.eq-hit a, .fx-hit a, .shard-table tr td.eq-cell .eq-hit a { color: var(--accent); }
+.ct-node.ct-hit { background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); }
+.ct-node.ct-hit a { color: var(--accent); }
+.fx-in.fx-hit { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .summary-strip { margin-bottom: 1.25rem; }
 .summary-strip .stat .value { font-size: 1.25rem; }
 
