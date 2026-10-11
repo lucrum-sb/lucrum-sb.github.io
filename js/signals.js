@@ -11,6 +11,7 @@ import {
   formatHoldDays, formatFillMinutes, methodLabel, itemLabel, esc, signClass,
 } from './format.js';
 import { getSettings, mountSettingsBar, onSettingsChange } from './settings.js';
+import { craftTree } from './craft-tree.js';
 
 const TYPES = ['position', 'spread', 'craft', 'event', 'npc'];
 
@@ -66,22 +67,10 @@ function riskBar(value, goodIsHigh) {
 
 function craftSteps(signal) {
   if (!signal.steps || !signal.steps.length) return '';
-  const rows = signal.steps.map((s, i) => `
-    <li class="${i === signal.bottleneckStep ? 'bottleneck' : ''}">
-      <span class="step-n">${i + 1}</span>
-      <span>${formatInt(s.inputQty)} × <a href="${itemHref(s.input)}">${esc(itemLabel(s.input))}</a>
-        &rarr; ${formatInt(s.outputQty)} × <a href="${itemHref(s.output)}">${esc(itemLabel(s.output))}</a></span>
-      <span class="dimmer num">${formatCoins(s.costPerOutput)} / output · ${formatCompact(s.throughputPerHour)}/h</span>
-      ${i === signal.bottleneckStep ? '<span class="dimmer">bottleneck</span>' : ''}
-    </li>`).join('');
   return `
     <div class="detail-section">
-      <span class="label">Craft path</span>
-      <ul class="craft-steps">${rows}</ul>
-      <p class="dim" style="margin:0.6rem 0 0;font-size:0.8rem">
-        Sustainable throughput <span class="num">${formatCompact(signal.maxHourlyThroughput)}</span> per hour,
-        set by the slowest step's order-book depth.
-      </p>
+      <span class="label">Craft plan</span>
+      ${craftTree(signal)}
     </div>`;
 }
 

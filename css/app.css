@@ -193,6 +193,74 @@
 .craft-steps li.bottleneck { color: var(--sell); }
 .craft-steps .step-n { font-family: var(--mono); color: var(--text-3); font-size: 0.72rem; }
 
+/* Craft tree (js/craft-tree.js): bought ingredients left, crafts middle, the sold item right. Each
+   branch's children hang off a vertical spine on their right; padding (not gap) keeps the spine
+   continuous between them. */
+.ct-wrap { overflow-x: auto; padding: 0.5rem 0 0.25rem; }
+.ct-tree { display: inline-flex; min-width: max-content; }
+.ct-branch { display: flex; align-items: center; }
+.ct-kids { display: flex; flex-direction: column; }
+.ct-kids > .ct-branch { position: relative; padding: 0.25rem 1.1rem 0.25rem 0; }
+.ct-kids > .ct-branch::after {
+  content: ''; position: absolute; right: 0; top: 50%; width: 1.1rem;
+  border-top: 1px solid var(--line-strong);
+}
+.ct-kids > .ct-branch::before {
+  content: ''; position: absolute; right: 0; top: 0; bottom: 0;
+  border-right: 1px solid var(--line-strong);
+}
+.ct-kids > .ct-branch:first-child::before { top: 50%; }
+.ct-kids > .ct-branch:last-child::before { bottom: 50%; }
+.ct-kids > .ct-branch:only-child::before { display: none; }
+.ct-kids + .ct-node { position: relative; margin-left: 1.1rem; }
+.ct-kids + .ct-node::before {
+  /* measured from inside the node's 3px left border */
+  content: ''; position: absolute; left: calc(-1.1rem - 3px); top: 50%; width: 1.1rem;
+  border-top: 1px solid var(--line-strong);
+}
+.ct-node {
+  display: flex; flex-direction: column; gap: 0.15rem;
+  max-width: 15rem; padding: 0.35rem 0.6rem;
+  background: var(--surface-2); border: 1px solid var(--line); border-left-width: 3px;
+  border-radius: var(--radius-sm); font-size: 0.8rem; line-height: 1.3;
+}
+.ct-node.ct-buy { border-left-color: var(--buy); }
+.ct-node.ct-craft { border-left-color: var(--accent); }
+.ct-node.ct-final { border-left-color: var(--sell); }
+.ct-node.ct-bottleneck { border-top-color: var(--loss); border-right-color: var(--loss); border-bottom-color: var(--loss); }
+.ct-qty { color: var(--text-2); margin-right: 0.2rem; }
+.ct-meta { color: var(--text-3); font-size: 0.72rem; }
+.ct-flag { color: var(--loss); }
+.ct-legend { margin: 0.5rem 0 0; font-size: 0.75rem; color: var(--text-3); }
+.ct-key {
+  display: inline-block; width: 0.6rem; height: 0.6rem; margin: 0 0.3rem 0 0.5rem;
+  border-radius: 2px; vertical-align: -0.05rem;
+}
+.ct-key:first-child { margin-left: 0; }
+.ct-key.ct-buy { background: var(--buy); }
+.ct-key.ct-craft { background: var(--accent); }
+.ct-key.ct-final { background: var(--sell); }
+.craft-row > td { padding-top: 0 !important; }
+/* Phones: top-down instead – the sold item first, each craft's ingredients indented under it, so
+   the item that matters is never scrolled off the right edge. */
+@media (max-width: 640px) {
+  .ct-tree { display: block; min-width: 0; }
+  .ct-branch { flex-direction: column-reverse; align-items: stretch; }
+  .ct-kids { margin-left: 0.7rem; padding-left: 0.9rem; }
+  .ct-kids > .ct-branch { padding: 0.4rem 0 0; }
+  .ct-kids > .ct-branch::before,
+  .ct-kids > .ct-branch:first-child::before,
+  .ct-kids > .ct-branch:only-child::before {
+    display: block; left: -0.9rem; right: auto; top: 0; bottom: 0; border-right: 0;
+    border-left: 1px solid var(--line-strong);
+  }
+  .ct-kids > .ct-branch:last-child::before { bottom: auto; height: 1.4rem; }
+  .ct-kids > .ct-branch::after { left: -0.9rem; right: auto; top: 1.4rem; width: 0.8rem; }
+  .ct-kids + .ct-node { margin-left: 0; }
+  .ct-kids + .ct-node::before { display: none; }
+  .ct-node { max-width: none; }
+}
+
 .risk-bar {
   display: inline-block;
   width: 4.5rem;

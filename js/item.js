@@ -10,6 +10,7 @@ import { computeFor } from './compute.js';
 import { renderErrorState, classifyFailure, failureText } from './errors.js';
 import { loadSnapshot } from './catalog.js';
 import { mountStatusStrip, itemHref } from './shell.js';
+import { craftTree } from './craft-tree.js';
 import {
   formatCoins, formatCoinsPrecise, formatCompact, formatInt, formatPct, formatPctSigned,
   formatLocalTime, formatLocalShort, formatDuration, formatFillMinutes, formatHoldDays,
@@ -691,7 +692,8 @@ async function renderItemSignals() {
           <td class="num ${signClass(s.marginPct)}">${formatPctSigned(s.marginPct)}</td>
           <td class="num">${formatCompact(s.suggestedQty)}</td>
           <td class="num">${s.score.toFixed(2)}</td>
-        </tr>`).join('')}
+        </tr>${s.type === 'craft' && s.steps && s.steps.length ? `
+        <tr class="craft-row"><td colspan="7">${craftTree(s)}</td></tr>` : ''}`).join('')}
       </tbody>
     </table></div></div>`;
 }
