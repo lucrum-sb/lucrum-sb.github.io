@@ -13,7 +13,8 @@ import {
 import { getSettings, mountSettingsBar, onSettingsChange } from './settings.js';
 import { craftTree } from './craft-tree.js';
 
-const TYPES = ['position', 'spread', 'craft', 'event', 'npc'];
+// Crafts have their own page (js/craft.js), shard fusions theirs (js/shards.js).
+const TYPES = ['position', 'spread', 'event', 'npc'];
 
 /** Factor names as a reader would say them – the keys are docs/CONTRACTS.md's `factors`. */
 const FACTOR_LABEL = {

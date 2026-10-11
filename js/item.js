@@ -661,10 +661,11 @@ function renderEvents(predict) {
 /* --- Signals on this item ------------------------------------------------------------------------ */
 
 async function renderItemSignals() {
-  const types = ['position', 'spread', 'craft', 'event'];
+  const types = ['position', 'spread', 'craft', 'event', ...(itemId.startsWith('SHARD_') ? ['fusion'] : [])];
   const results = await Promise.all(types.map(async (t) => {
     try {
-      const { status, body } = await callWorker(`/signals?type=${t}&limit=50`);
+      // Craft and fusion plans for this item may rank anywhere in the published 250.
+      const { status, body } = await callWorker(`/signals?type=${t}&limit=${t === 'craft' || t === 'fusion' ? 250 : 50}`);
       return status === 200 ? (body.signals || []).filter((s) => s.item === itemId) : [];
     } catch (err) {
       return [];
@@ -692,7 +693,7 @@ async function renderItemSignals() {
           <td class="num ${signClass(s.marginPct)}">${formatPctSigned(s.marginPct)}</td>
           <td class="num">${formatCompact(s.suggestedQty)}</td>
           <td class="num">${s.score.toFixed(2)}</td>
-        </tr>${s.type === 'craft' && s.steps && s.steps.length ? `
+        </tr>${(s.type === 'craft' || s.type === 'fusion') && s.steps && s.steps.length ? `
         <tr class="craft-row"><td colspan="7">${craftTree(s)}</td></tr>` : ''}`).join('')}
       </tbody>
     </table></div></div>`;

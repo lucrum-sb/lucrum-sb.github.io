@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Craft – Lucrum</title>
+  <meta name="description" content="Lucrum – bazaar intelligence for Hypixel SkyBlock." />
+  <!-- Theme resolution must run before css/main.css paints, per docs/BRAND.md's theme section –
+       see js/theme.js's top-of-file comment for why this is a plain script, not a module. -->
+  <script src="../js/theme.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=JetBrains+Mono:wght@400..700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="../css/main.css" />
+  <link rel="stylesheet" href="../css/app.css" />
+
+</head>
+<body data-base="../">
+  <div class="topbar">
+    <div class="topbar-inner">
+      <a class="wordmark" href="../index.html"><span class="tick">&#9642;</span> Lucrum</a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="../market/">Market</a>
+        <a href="../signals/">Signals</a>
+        <a href="../craft/" aria-current="page">Craft</a>
+        <a href="../shards/">Shards</a>
+        <a href="../plan/">Plan</a>
+        <a href="../replay/">Replay</a>
+        <a href="../alerts/">Alerts</a>
+        <a href="../calendar/">Calendar</a>
+        <a href="../account/">Portfolio</a>
+        <a href="../status/">Status</a>
+        <a href="../models/">Models</a>
+      </nav>
+      <div class="topbar-actions">
+        <button class="search-trigger" id="search-trigger" type="button" aria-label="Find a bazaar item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+          <span class="search-label">Find an item</span>
+          <span class="kbd">&#8984;K</span>
+        </button>
+        <button class="icon-btn" id="theme-toggle" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="shell">
+    <div class="status-strip" id="status-strip"></div>
+
+    <main>
+      <div class="page-head">
+        <div>
+          <h1>Craft</h1>
+          <p class="sub">
+            Recipe trees up to six crafts deep – every ingredient bought or crafted, whichever is cheaper –
+            costed at what orders actually fill at, never the board's quote, with fill times on both sides.
+          </p>
+        </div>
+      </div>
+
+      <div id="settings-bar"></div>
+
+      <div class="grid grid-4 summary-strip" id="summary"></div>
+
+      <div class="filter-row plan-controls">
+        <input class="input" id="plan-search" type="search" autocomplete="off" spellcheck="false"
+               placeholder="Filter by item or ingredient" aria-label="Filter crafts" />
+        <div class="tabs" id="depth-tabs" role="group" aria-label="Recipe depth">
+          <button class="tab" data-depth="all" aria-pressed="true" type="button">All</button>
+          <button class="tab" data-depth="one" aria-pressed="false" type="button">One craft</button>
+          <button class="tab" data-depth="multi" aria-pressed="false" type="button">Multi-tier</button>
+        </div>
+        <label class="filter">
+          <span class="label">Sort</span>
+          <select class="input input-sm" id="plan-sort">
+            <option value="score">Score</option>
+            <option value="perHour">Per hour</option>
+            <option value="marginPct">Margin</option>
+            <option value="netPerUnit">Net / unit</option>
+            <option value="fill">Fastest to fill</option>
+          </select>
+        </label>
+        <span class="result-count" id="result-count"></span>
+      </div>
+
+      <div id="plans"><p class="loading-state">Loading craft plans&hellip;</p></div>
+    </main>
+
+    <footer class="site-footer">
+      <span>Bazaar intelligence for Hypixel SkyBlock</span>
+      <a href="../link/">Link your account</a>
+      <a href="../status/">Worker status</a>
+      <a href="https://seyvault.github.io" rel="noopener">SeyVault</a>
+    </footer>
+  </div>
+
+  <script type="module" src="../js/craft.js"></script>
+</body>
+</html>

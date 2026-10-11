@@ -729,3 +729,94 @@ table.ledger .row-note { display: block; font-size: 0.7rem; margin-top: 0.1rem; 
 .replay-when { color: var(--text-3); font-family: var(--mono); font-size: 0.72rem; padding-top: 0.1rem; }
 .replay-closed { background: color-mix(in srgb, var(--surface) 60%, transparent); }
 @media (max-width: 560px) { .replay-line { grid-template-columns: 1fr; gap: 0.1rem; } }
+
+/* --- Craft and Shards pages (js/plan-card.js, js/shards.js) ---------------------------------- */
+
+/* A board price the worker did not believe, struck through beside the one it used. */
+.ct-chk {
+  color: var(--text-3); font-size: 0.85em; margin-left: 0.25rem; cursor: help;
+  text-decoration-color: var(--loss); text-decoration-thickness: 1px;
+}
+.accent-c { color: var(--accent); }
+.plan-controls #plan-search, .shard-controls #shard-search { max-width: 18rem; flex: 1 1 12rem; }
+.summary-strip { margin-bottom: 1.25rem; }
+.summary-strip .stat .value { font-size: 1.25rem; }
+
+.plan-list { display: flex; flex-direction: column; gap: 0.75rem; }
+.plan-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 1rem 1.15rem;
+}
+.plan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+.plan-title h3 { font-size: 1.05rem; letter-spacing: -0.01em; margin: 0; }
+.plan-title h3 a { color: var(--text); }
+.plan-sub { display: block; font-family: var(--mono); font-size: 0.7rem; color: var(--text-3); margin-top: 0.2rem; }
+.plan-kpis { display: flex; gap: 1.4rem; flex-wrap: wrap; }
+.plan-kpis .stat .value { font-size: 1rem; }
+.plan-kpis .stat .value.pos.glow-pos { text-shadow: var(--glow-buy); }
+.plan-why { color: var(--text-2); font-size: 0.82rem; margin: 0.7rem 0 0.2rem; max-width: 95ch; }
+.plan-card details { margin-top: 0.5rem; }
+.plan-card summary, .fx-tree summary {
+  cursor: pointer; font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text-3); width: max-content;
+  transition: color var(--transition);
+}
+.plan-card summary:hover, .fx-tree summary:hover { color: var(--text); }
+.plan-more .detail-grid { margin-top: 0.6rem; }
+.plan-tax { font-size: 0.72rem; margin: 0.5rem 0 0; }
+
+/* Rarity as pips – grey, never SeyVault's rarity colours (docs/BRAND.md). */
+.pips { display: inline-flex; gap: 2px; vertical-align: middle; }
+.pips i { width: 6px; height: 6px; border-radius: 1px; background: var(--line); }
+.pips i.on { background: var(--text-2); }
+.shard-code {
+  font-family: var(--mono); font-size: 0.64rem; color: var(--text-3); border: 1px solid var(--line);
+  border-radius: 3px; padding: 0 0.3rem; margin-left: 0.3rem; vertical-align: 0.1rem;
+}
+
+.eq { font-size: 0.8rem; white-space: nowrap; }
+.eq-in a { color: var(--text-2); }
+.eq-op { color: var(--text-3); margin: 0 0.35rem; }
+.eq-cell { color: var(--text-2); }
+.shard-table tr.is-fuse td.eq-cell a { color: var(--text); }
+.shard-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.5rem 1.5rem; }
+.shard-detail p { margin: 0.2rem 0; font-size: 0.82rem; }
+
+/* Best fusions: each one written out as the fusion itself. */
+.fx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(23rem, 1fr)); gap: 0.75rem; margin-bottom: 1.75rem; }
+.fx-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.75rem; min-width: 0;
+  transition: border-color var(--transition);
+}
+.fx-card:hover { border-color: var(--line-strong); }
+.fx-top { display: flex; align-items: flex-start; gap: 0.7rem; }
+.fx-rank { font-size: 0.72rem; color: var(--text-3); padding-top: 0.2rem; }
+.fx-title { flex: 1; min-width: 0; }
+.fx-title > a { font-weight: 500; font-size: 1.02rem; color: var(--text); letter-spacing: -0.01em; }
+.fx-sub { display: flex; align-items: center; gap: 0.45rem; font-size: 0.72rem; color: var(--text-3); margin-top: 0.2rem; }
+.fx-sub .shard-code { margin-left: 0; }
+.fx-hour { text-align: right; }
+.fx-hour .num { font-size: 1.35rem; display: block; letter-spacing: -0.01em; }
+.fx-hour .num.pos { text-shadow: var(--glow-buy); }
+.fx-eq { display: flex; align-items: stretch; gap: 0.4rem; }
+.fx-in {
+  display: flex; flex-direction: column; gap: 0.1rem; padding: 0.4rem 0.55rem; min-width: 0; flex: 1 1 0;
+  background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid var(--buy);
+  border-radius: var(--radius-sm); font-size: 0.8rem;
+}
+.fx-in.fx-fused { border-left-color: var(--accent); }
+.fx-in.fx-out { border-left-color: var(--sell); }
+.fx-in a, .fx-p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-in a { color: var(--text); }
+.fx-q { color: var(--text-3); font-size: 0.72rem; }
+.fx-p { color: var(--text-2); font-size: 0.74rem; }
+.fx-op { align-self: center; color: var(--text-3); font-family: var(--mono); }
+.fx-kpis { display: flex; gap: 1.2rem; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 0.6rem; }
+.fx-kpis > span { display: flex; flex-direction: column; gap: 0.1rem; }
+.fx-kpis .num { font-size: 0.9rem; }
+.fx-tree .plan-why { margin-top: 0.5rem; }
+@media (max-width: 640px) {
+  .fx-grid { grid-template-columns: 1fr; }
+  .plan-kpis { gap: 0.9rem; }
+}

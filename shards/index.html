@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Shards – Lucrum</title>
+  <meta name="description" content="Lucrum – bazaar intelligence for Hypixel SkyBlock." />
+  <!-- Theme resolution must run before css/main.css paints, per docs/BRAND.md's theme section –
+       see js/theme.js's top-of-file comment for why this is a plain script, not a module. -->
+  <script src="../js/theme.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=JetBrains+Mono:wght@400..700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="../css/main.css" />
+  <link rel="stylesheet" href="../css/app.css" />
+
+</head>
+<body data-base="../">
+  <div class="topbar">
+    <div class="topbar-inner">
+      <a class="wordmark" href="../index.html"><span class="tick">&#9642;</span> Lucrum</a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="../market/">Market</a>
+        <a href="../signals/">Signals</a>
+        <a href="../craft/">Craft</a>
+        <a href="../shards/" aria-current="page">Shards</a>
+        <a href="../plan/">Plan</a>
+        <a href="../replay/">Replay</a>
+        <a href="../alerts/">Alerts</a>
+        <a href="../calendar/">Calendar</a>
+        <a href="../account/">Portfolio</a>
+        <a href="../status/">Status</a>
+        <a href="../models/">Models</a>
+      </nav>
+      <div class="topbar-actions">
+        <button class="search-trigger" id="search-trigger" type="button" aria-label="Find a bazaar item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+          <span class="search-label">Find an item</span>
+          <span class="kbd">&#8984;K</span>
+        </button>
+        <button class="icon-btn" id="theme-toggle" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="shell">
+    <div class="status-strip" id="status-strip"></div>
+
+    <main>
+      <div class="page-head">
+        <div>
+          <h1>Shards</h1>
+          <p class="sub">
+            Every attribute shard and every fusion the Fusion Machine accepts, searched up to six fusions
+            deep. Priced at what orders actually fill at – a lowball buy order or a bought-out ask is
+            never taken at face value.
+          </p>
+        </div>
+      </div>
+
+      <div id="settings-bar"></div>
+
+      <div class="grid grid-4 summary-strip" id="summary"></div>
+
+      <h2 class="section-heading">Best fusions now</h2>
+      <div id="best"><p class="loading-state">Loading fusions&hellip;</p></div>
+
+      <h2 class="section-heading">Every shard</h2>
+      <div class="filter-row shard-controls">
+        <input class="input" id="shard-search" type="search" autocomplete="off" spellcheck="false"
+               placeholder="Filter by shard, family or skill" aria-label="Filter shards" />
+        <div class="tabs" id="rarity-tabs" role="group" aria-label="Rarity">
+          <button class="tab" data-v="all" aria-pressed="true" type="button">All</button>
+          <button class="tab" data-v="common" aria-pressed="false" type="button">C</button>
+          <button class="tab" data-v="uncommon" aria-pressed="false" type="button">U</button>
+          <button class="tab" data-v="rare" aria-pressed="false" type="button">R</button>
+          <button class="tab" data-v="epic" aria-pressed="false" type="button">E</button>
+          <button class="tab" data-v="legendary" aria-pressed="false" type="button">L</button>
+        </div>
+        <div class="tabs" id="category-tabs" role="group" aria-label="Element">
+          <button class="tab" data-v="all" aria-pressed="true" type="button">All</button>
+          <button class="tab" data-v="Forest" aria-pressed="false" type="button">Forest</button>
+          <button class="tab" data-v="Water" aria-pressed="false" type="button">Water</button>
+          <button class="tab" data-v="Combat" aria-pressed="false" type="button">Combat</button>
+        </div>
+        <label class="filter filter-check"><input type="checkbox" id="fuse-only" /><span>Cheaper to fuse</span></label>
+        <span class="result-count" id="result-count"></span>
+      </div>
+      <div id="table-slot"><p class="loading-state">Loading shards&hellip;</p></div>
+      <p class="dimmer table-note" id="source-note"></p>
+    </main>
+
+    <footer class="site-footer">
+      <span>Bazaar intelligence for Hypixel SkyBlock</span>
+      <a href="../link/">Link your account</a>
+      <a href="../status/">Worker status</a>
+      <a href="https://seyvault.github.io" rel="noopener">SeyVault</a>
+    </footer>
+  </div>
+
+  <script type="module" src="../js/shards.js"></script>
+</body>
+</html>
