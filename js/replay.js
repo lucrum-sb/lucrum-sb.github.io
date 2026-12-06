@@ -34,7 +34,7 @@ let chart = null;
 let models = []; // GET /models: { id, isDefault, training }
 let picked = [];
 const PICK_KEY = 'lucrum-replay-models';
-const MAX_MODELS = 6;
+const MAX_MODELS = 8;
 
 // --- Setup -------------------------------------------------------------------------------------
 
@@ -111,14 +111,30 @@ $('r-skip').addEventListener('click', () => {
   $('r-pause').textContent = 'Pause';
 });
 $('r-presets').addEventListener('click', (e) => {
-  const days = Number(e.target.closest('[data-ago]')?.dataset.ago);
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  if (btn.dataset.from) {
+    $('r-start').value = toLocalInput(Date.parse(btn.dataset.from));
+    if (btn.dataset.len) $('r-days').value = btn.dataset.len;
+    if (models.length) {
+      picked = models.map((m) => m.id).slice(0, MAX_MODELS);
+      try { localStorage.setItem(PICK_KEY, JSON.stringify(picked)); } catch { /* no storage */ }
+      renderPicker();
+    }
+    markPreset(btn.dataset.from);
+    return;
+  }
+  const days = Number(btn.dataset.ago);
   if (!days) return;
   $('r-start').value = toLocalInput(Math.floor((Date.now() - days * DAY) / HOUR) * HOUR);
   markPreset(days);
 });
 /** Shows which "go back" button the start time came from; a hand-typed start clears it. */
-function markPreset(days) {
-  for (const b of $('r-presets').querySelectorAll('[data-ago]')) b.setAttribute('aria-pressed', String(Number(b.dataset.ago) === days));
+function markPreset(key) {
+  for (const b of $('r-presets').querySelectorAll('button')) {
+    const active = b.dataset.from ? b.dataset.from === key : Number(b.dataset.ago) === key;
+    b.setAttribute('aria-pressed', String(active));
+  }
 }
 $('r-start').addEventListener('input', () => markPreset(null));
 markPreset(7);

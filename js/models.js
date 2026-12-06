@@ -196,6 +196,49 @@ function scoreboardHtml(d) {
     <p class="dimmer table-note">${view.tier === 'all' ? 'All items' : `${TIERS.find(([k]) => k === view.tier)[1]} items`}, since each went live. Short look-aheads score low for every model – prices barely move in hours.</p>`;
 }
 
+// --- Same 14-day historical comparison (Nov 1 – Nov 15) ------------------------------------------
+
+function comparisonHtml(d) {
+  const c = d.comparison;
+  if (!c?.buckets || !c?.models?.length) return '';
+  const ids = view.picked.filter((id) => c.models.includes(id));
+  if (!ids.length) return '<p class="dimmer" style="margin:0">None of the models picked above is in this comparison.</p>';
+  const cols = [
+    ['Up to 12 hours', 'Up to 12h'],
+    ['12 hours to 2 days', '12h–2d'],
+    ['2 to 5 days', '2–5d'],
+    ['Over 5 days', 'Over 5d'],
+    ['All look-aheads', 'All'],
+    ['Top 80 traded items', 'Top 80'],
+    ['Liquid items', 'Liquid'],
+    ['Mid items', 'Mid'],
+    ['Thin items', 'Thin'],
+  ];
+  const skill = (b, id) => c.buckets[b]?.[id]?.skill ?? null;
+  const order = [...ids].sort((x, y) => (skill('All look-aheads', y) ?? -9) - (skill('All look-aheads', x) ?? -9));
+  const best = Object.fromEntries(cols.map(([b]) => [b, bestText(order.map((id) => skill(b, id)), pct, { positive: true })]));
+  const bestDir = bestText(order.map((id) => c.buckets['All look-aheads']?.[id]?.direction ?? null), (v) => formatPct(v, 0));
+  const rows = order.map((id) => {
+    const all = c.buckets['All look-aheads']?.[id];
+    const dir = all?.direction ?? null;
+    return `<tr>
+      <td class="key">${esc(modelName(id))}${id === d.default ? ' <span class="chip chip-accent">default</span>' : ''}</td>
+      ${cols.map(([b, label]) => { const v = skill(b, id); return `<td class="num ${signClass(v ?? 0)}${v !== null && pct(v) === best[b] ? ' best' : ''}" data-label="${label}">${pct(v)}</td>`; }).join('')}
+      <td class="num${dir !== null && formatPct(dir, 0) === bestDir ? ' best' : ''}" data-label="Direction">${dir === null ? '–' : formatPct(dir, 0)}</td>
+    </tr>`;
+  }).join('');
+  const h = c.headToHead;
+  const h2hLine = h ? `<p class="dimmer table-note">${esc(modelName(h.a))} vs ${esc(modelName(h.b))}: <span class="${signClass(h.diff)}">${formatPctSigned(h.diff, 2)}</span> skill over ${formatInt(h.days)} days (90% ${formatPctSigned(h.lo90, 2)} to ${formatPctSigned(h.hi90, 2)}).</p>` : '';
+  return `
+    <p class="dim card-lede">${esc(c.note || '')}</p>
+    <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
+      <thead><tr><th>Model</th>${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Direction</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div></div>
+    ${h2hLine}
+    <p class="dimmer table-note">${formatCompact(c.rows)} scored forecasts across the same 14 days (Nov 1 – Nov 15). Blue: best.</p>`;
+}
+
 // --- The release tests ---------------------------------------------------------------------------
 
 /** Each model's own held-out test at release (its file's holdout report), one row per model. */
@@ -273,7 +316,7 @@ function trainingTable(models) {
     ['File', (t) => formatBytes(t.bytes)],
     ['Learning rate', (t) => (t.params ? String(t.params.learningRate) : '–')],
     ['Leaves', (t) => (t.params ? formatInt(t.params.numLeaves) : '–'), 'per tree'],
-    ['Saturn weight', (t) => (t.blend !== null && t.blend !== undefined ? formatPct(t.blend, 0) : '–'), '3.2: per tier'],
+    ['Saturn weight', (t) => (t.blend !== null && t.blend !== undefined ? formatPct(t.blend, 0) : '–'), '3.0+: per tier'],
     ['Train time', (t) => (t.trainSeconds ? duration(t.trainSeconds) : '–')],
   ];
   return `
@@ -387,6 +430,8 @@ function render(d) {
 
     <h2 class="section-heading">Live scoreboard</h2>
     <div class="card" id="scoreboard">${scoreboardHtml(d)}</div>
+
+    ${d.comparison?.buckets ? `<h2 class="section-heading">14-day comparison (Nov 1 – Nov 15)</h2><div class="card">${comparisonHtml(d)}</div>` : ''}
 
     <h2 class="section-heading">Release tests</h2>
     <div class="card">${releaseHtml(picked)}</div>
