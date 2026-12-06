@@ -478,6 +478,7 @@ main {
   left: 0;
   z-index: 1;
   background: var(--surface);
+  transition: background var(--transition);
 }
 .table-scroll table.ledger tbody tr:hover td:first-child { background: var(--surface-2); }
 
@@ -506,6 +507,7 @@ table.ledger th {
 table.ledger th.sortable {
   cursor: pointer;
   user-select: none;
+  transition: color var(--transition);
 }
 
 table.ledger th.sortable:hover { color: var(--text); }
