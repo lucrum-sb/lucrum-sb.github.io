@@ -231,6 +231,8 @@ function comparisonHtml(d) {
   }).join('');
   const h = c.headToHead;
   const h2hLine = h ? `<p class="dimmer table-note">${esc(modelName(h.a))} vs ${esc(modelName(h.b))}: <span class="${signClass(h.diff)}">${formatPctSigned(h.diff, 2)}</span> skill over ${formatInt(h.days)} days (90% ${formatPctSigned(h.lo90, 2)} to ${formatPctSigned(h.hi90, 2)}).</p>` : '';
+  const spanLabel = c.from && c.to ? `${shortDay(Date.parse(c.from))} – ${shortDay(Date.parse(c.to))}` : 'Nov 1 – Nov 15';
+  const spanDays = c.from && c.to ? Math.round((Date.parse(c.to) - Date.parse(c.from)) / 86_400_000) : 14;
   return `
     <p class="dim card-lede">${esc(c.note || '')}</p>
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench score-table">
@@ -238,33 +240,41 @@ function comparisonHtml(d) {
       <tbody>${rows}</tbody>
     </table></div></div>
     ${h2hLine}
-    <p class="dimmer table-note">${formatCompact(c.rows)} scored forecasts across the same 14 days (Nov 1 – Nov 15). Blue: best.</p>
+    <p class="dimmer table-note">${formatCompact(c.rows)} scored forecasts across the same ${formatInt(spanDays)} days (${esc(spanLabel)}). Blue: best.</p>
     ${c.byHorizon?.length ? `<h3 class="sub-heading">Skill by how far ahead</h3><div class="chart-wrap" style="height:300px"><canvas id="comparison-chart"></canvas></div>` : ''}`;
 }
 
 // --- The release tests ---------------------------------------------------------------------------
 
-/** Each model's own held-out test at release (its file's holdout report), one row per model. */
-function releaseHtml(models) {
+/** Every learned model on the same 28-day window (comp.release when present, else each model's own holdout). */
+function releaseHtml(models, comp) {
   const cols = [['upTo2d', 'Up to 2d'], ['upTo5d', 'Up to 5d'], ['over5d', 'Over 5d'], ['top5d', 'Top 80, to 5d'], ['direction', 'Direction']];
-  const rows = models.filter((m) => m.training?.holdout);
-  const without = models.filter((m) => !m.training?.holdout);
+  const shared = comp?.release?.models ?? null;
+  const rows = models.filter((m) => (shared ? shared[m.id] : m.training?.holdout));
+  const without = models.filter((m) => !(shared ? shared[m.id] : m.training?.holdout));
   if (!rows.length) return '<p class="dimmer" style="margin:0">None of the picked models has a release test.</p>';
   const fmt = (k, v) => (v === null || v === undefined ? '–' : k === 'direction' ? formatPct(v, 0) : pct(v));
-  // Higher is better in every column; the best is marked as on the scoreboard – but only among
-  // models that sat the same test (same items, same held-out month), since a harder test is not a
-  // worse model: Silvanus 2.2's 271 liquid items would otherwise outshine every all-item model.
-  const testOf = (m) => `${m.training.items}:${m.training.testExamples ?? ''}`;
+  const recOf = (m) => (shared ? shared[m.id] : m.training.holdout);
+  const itemsOf = (m) => (shared ? (shared[m.id]?.items ?? comp.release.items) : m.training?.items);
   const best = {};
-  for (const m of rows) {
-    const group = rows.filter((o) => testOf(o) === testOf(m));
-    best[m.id] = Object.fromEntries(cols.map(([k]) => [k, bestText(group.map((o) => o.training.holdout[k]), (v) => fmt(k, v), { positive: k !== 'direction' })]));
+  if (shared) {
+    const sharedBest = Object.fromEntries(cols.map(([k]) => [k, bestText(rows.map((o) => recOf(o)[k]), (v) => fmt(k, v), { positive: k !== 'direction' })]));
+    for (const m of rows) best[m.id] = sharedBest;
+  } else {
+    const testOf = (m) => `${m.training.items}:${m.training.testExamples ?? ''}`;
+    for (const m of rows) {
+      const group = rows.filter((o) => testOf(o) === testOf(m));
+      best[m.id] = Object.fromEntries(cols.map(([k]) => [k, bestText(group.map((o) => o.training.holdout[k]), (v) => fmt(k, v), { positive: k !== 'direction' })]));
+    }
   }
+  const lede = shared
+    ? `Same 28 days (${esc(shortDay(Date.parse(comp.release.from)))} – ${esc(shortDay(Date.parse(comp.release.to)))}) on the same ${formatInt(comp.release.items)} stratified items for every model, so blue marks the best across all of them. Note: Faunus 3.1's final weights were trained up to Dec 6.`
+    : 'Trained up to a cut-off, scored on the 28 unseen days after it. Faunus 2 on are tested on every item, earlier models on the top 271, so blue marks the best within each group; the scoreboard compares across them.';
   return `
-    <p class="dim card-lede">Trained up to a cut-off, scored on the 28 unseen days after it. Faunus 2 on are tested on every item, earlier models on the top 271, so blue marks the best within each group; the scoreboard compares across them.</p>
+    <p class="dim card-lede">${lede}</p>
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
       <thead><tr><th>Model</th>${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Items</th></tr></thead>
-      <tbody>${rows.map((m) => { const h = m.training.holdout; return `<tr><td class="key">${esc(modelName(m.id))}</td>${cols.map(([k, label]) => `<td class="num ${k === 'direction' ? '' : signClass(h[k] ?? 0)}${Number.isFinite(h[k]) && fmt(k, h[k]) === best[m.id][k] ? ' best' : ''}" data-label="${label}">${fmt(k, h[k])}</td>`).join('')}<td class="num dimmer" data-label="Items">${m.training.items ? formatInt(m.training.items) : '–'}</td></tr>`; }).join('')}</tbody>
+      <tbody>${rows.map((m) => { const h = recOf(m); const nItems = itemsOf(m); return `<tr><td class="key">${esc(modelName(m.id))}</td>${cols.map(([k, label]) => `<td class="num ${k === 'direction' ? '' : signClass(h[k] ?? 0)}${Number.isFinite(h[k]) && fmt(k, h[k]) === best[m.id][k] ? ' best' : ''}" data-label="${label}">${fmt(k, h[k])}</td>`).join('')}<td class="num dimmer" data-label="Items">${nItems ? formatInt(nItems) : '–'}</td></tr>`; }).join('')}</tbody>
     </table></div></div>
     ${without.length ? `<p class="dimmer table-note">No test (nothing learned): ${without.map((m) => esc(modelName(m.id))).join(', ')}.</p>` : ''}`;
 }
@@ -471,10 +481,10 @@ function render(d) {
     <h2 class="section-heading">Live scoreboard</h2>
     <div class="card" id="scoreboard">${scoreboardHtml(d)}</div>
 
-    ${d.comparison?.buckets ? `<h2 class="section-heading">14-day comparison (Nov 1 – Nov 15)</h2><div class="card">${comparisonHtml(d)}</div>` : ''}
+    ${d.comparison?.buckets ? `<h2 class="section-heading">${d.comparison.from && d.comparison.to ? `${formatInt(Math.round((Date.parse(d.comparison.to) - Date.parse(d.comparison.from)) / 86_400_000))}-day comparison (${esc(shortDay(Date.parse(d.comparison.from)))} – ${esc(shortDay(Date.parse(d.comparison.to)))})` : 'Comparison'}</h2><div class="card">${comparisonHtml(d)}</div>` : ''}
 
     <h2 class="section-heading">Release tests</h2>
-    <div class="card">${releaseHtml(picked)}</div>
+    <div class="card">${releaseHtml(picked, d.comparison)}</div>
 
     <h2 class="section-heading">The models</h2>
     <div class="grid model-grid">${d.models.map(card).join('')}</div>
