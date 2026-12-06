@@ -136,6 +136,22 @@ function markPreset(key) {
     b.setAttribute('aria-pressed', String(active));
   }
 }
+let selectedAlg = (() => {
+  const q = new URLSearchParams(window.location.search).get('alg');
+  return ['active', 'directional', 'default', 'away'].includes(q) ? q : 'default';
+})();
+function markAlg(id) {
+  selectedAlg = id;
+  for (const b of document.querySelectorAll('#r-algs [data-alg]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.alg === id));
+  }
+}
+$('r-algs')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-alg]');
+  if (b) markAlg(b.dataset.alg);
+});
+markAlg(selectedAlg);
+
 $('r-start').addEventListener('input', () => markPreset(null));
 markPreset(7);
 
@@ -152,7 +168,7 @@ function start() {
   note.textContent = '';
   if (run) run.stopped = true;
   run = {
-    from, end, capital, flipper: Number($('r-flipper').value),
+    from, end, capital, flipper: Number($('r-flipper').value), alg: selectedAlg,
     minPerDay: Number($('r-speed').value), clock: from, universe: null, playing: true,
     stopped: false, mayors: [], lastFrame: performance.now(), focus: ids[0], feedShown: null, feedCount: 0,
     lanes: ids.map((model) => ({
@@ -201,8 +217,8 @@ async function fetchChunk(r, l) {
   l.fetching = true;
   const hours = Math.min(6, Math.round((r.end - l.next) / HOUR));
   const body = l.state
-    ? { from: l.next, hours, state: l.state, universe: r.universe, model: l.model }
-    : { from: l.next, hours, capital: r.capital, flipper: r.flipper, model: l.model, ...(r.universe ? { universe: r.universe } : {}) };
+    ? { from: l.next, hours, state: l.state, universe: r.universe, model: l.model, alg: r.alg }
+    : { from: l.next, hours, capital: r.capital, flipper: r.flipper, model: l.model, alg: r.alg, ...(r.universe ? { universe: r.universe } : {}) };
   try {
     // A busy or redeploying worker fails a request now and then: try twice more before giving up.
     let res;

@@ -35,6 +35,7 @@
         <a href="../account/">Portfolio</a>
         <a href="../status/">Status</a>
         <a href="../models/">Models</a>
+        <a href="../algorithms/">Algorithms</a>
       </nav>
       <div class="topbar-actions">
         <button class="search-trigger" id="search-trigger" type="button" aria-label="Find a bazaar item">
@@ -84,6 +85,16 @@
           <span class="label">Models</span>
           <div class="tabs" id="r-models"><button class="tab" type="button" aria-pressed="true">Silvanus 2.2</button></div>
           <span class="dimmer">up to 8, same items and capital</span>
+        </div>
+        <div class="model-picker replay-models" role="group" aria-label="Trading algorithm">
+          <span class="label">Algorithm</span>
+          <div class="tabs" id="r-algs">
+            <button class="tab" type="button" data-alg="active" aria-pressed="false">Active</button>
+            <button class="tab" type="button" data-alg="directional" aria-pressed="false">Pure directional</button>
+            <button class="tab" type="button" data-alg="default" aria-pressed="true">Default</button>
+            <button class="tab" type="button" data-alg="away" aria-pressed="false">Away</button>
+          </div>
+          <a class="dimmer" href="../algorithms/" style="font-size:0.78rem">compare algorithms</a>
         </div>
         <div class="replay-actions">
           <button class="btn btn-primary" id="r-go" type="button">Start replay</button>
