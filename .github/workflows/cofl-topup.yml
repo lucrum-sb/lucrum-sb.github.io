@@ -1,0 +1,35 @@
+name: CoflNet History Top-Up (Single Runner)
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: 'UTC YYYY-MM-DD start of gap to pull (day before ingest paused)'
+        required: true
+        default: '2026-11-11'
+      rate:
+        description: 'Polite max CoflNet requests/sec (<= 1.5)'
+        required: true
+        default: '1.0'
+
+concurrency:
+  group: cofl-topup
+  cancel-in-progress: false
+
+jobs:
+  topup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Top up R2 cofl/history/ from start_date to now
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 .github/scripts/cofl_topup.py \
+            --start-date "${{ inputs.start_date }}" \
+            --rate "${{ inputs.rate }}"
