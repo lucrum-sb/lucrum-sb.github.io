@@ -289,8 +289,8 @@ function advance(r, now) {
 }
 
 /** Asks for each model's next chunk well before the clock reaches the end of what it has loaded –
- * capped at 3 concurrent requests so 7–8 models side-by-side don't spike a single Worker isolate. */
-const MAX_CONCURRENT = 3;
+ * capped at 2 concurrent requests so 7–8 models side-by-side don't spike a single Worker isolate. */
+const MAX_CONCURRENT = 2;
 function pump(r) {
   let inFlight = r.lanes.filter((l) => l.fetching).length;
   const due = r.lanes
