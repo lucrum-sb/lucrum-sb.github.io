@@ -187,9 +187,7 @@ function start() {
   $('r-focus-wrap').hidden = ids.length < 2;
   $('r-compare-wrap').hidden = ids.length < 2;
   setupChart(run);
-  // Every lane starts at once: the item list is the same most-traded ranking whichever model asks,
-  // so none waits on another; the first list back is then handed to every later chunk.
-  for (const l of run.lanes) fetchChunk(run, l);
+  pump(run);
   requestAnimationFrame((t) => frame(run, t));
 }
 
@@ -291,10 +289,17 @@ function advance(r, now) {
 }
 
 /** Asks for each model's next chunk well before the clock reaches the end of what it has loaded –
- * or, in a hidden tab, straight away, all the way to the end. */
+ * capped at 3 concurrent requests so 7–8 models side-by-side don't spike a single Worker isolate. */
+const MAX_CONCURRENT = 3;
 function pump(r) {
-  for (const l of r.lanes) {
-    if (!l.fetching && !l.error && l.next < r.end && (document.hidden || l.loadedTo - r.clock < 18 * HOUR)) fetchChunk(r, l);
+  let inFlight = r.lanes.filter((l) => l.fetching).length;
+  const due = r.lanes
+    .filter((l) => !l.fetching && !l.error && l.next < r.end && (document.hidden || l.loadedTo - r.clock < 18 * HOUR))
+    .sort((a, b) => a.loadedTo - b.loadedTo);
+  for (const l of due) {
+    if (inFlight >= MAX_CONCURRENT) break;
+    inFlight++;
+    fetchChunk(r, l);
   }
 }
 
