@@ -403,8 +403,37 @@ table.ledger td.strong { color: var(--text); font-weight: 600; }
   overflow: hidden;
 }
 
-.factor-bars span[title] { cursor: help; transition: color var(--transition); }
-.factor-bars span[title]:hover { color: var(--text); }
+.factor-bars .factor-label {
+  position: relative;
+  cursor: default;
+  transition: color var(--transition);
+}
+.factor-bars .factor-label:hover,
+.factor-bars .factor-label:focus-visible { color: var(--text); outline: none; }
+.factor-bars .factor-label::after {
+  content: attr(data-code);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 5px);
+  padding: 0.18rem 0.45rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity var(--transition), transform var(--transition);
+}
+.factor-bars .factor-label:hover::after,
+.factor-bars .factor-label:focus-visible::after {
+  opacity: 1;
+  transform: translateY(0);
+}
 .factor-bars .bar > span { display: block; height: 100%; background: var(--text-2); transition: width 260ms ease-out, background var(--transition); }
 .factor-bars .bar.is-low > span { background: var(--loss); box-shadow: var(--glow-loss); }
 

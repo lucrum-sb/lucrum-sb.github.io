@@ -388,7 +388,7 @@ function leansOn(models) {
       return `<div>
         <p class="label" style="margin:0 0 0.5rem;font-family:var(--mono)">${esc(modelName(m.id))}</p>
         <div class="factor-bars">${top.map((x) => `
-          <span title="${esc(x.name)}">${esc(inputName(x.name))}</span>
+          <span class="factor-label" data-code="${esc(x.name)}" tabindex="0">${esc(inputName(x.name))}</span>
           <span class="bar"><span style="width:${((100 * x.share) / max).toFixed(0)}%"></span></span>
           <span class="num dim">${formatPct(x.share, 1)}</span>`).join('')}
         </div>
