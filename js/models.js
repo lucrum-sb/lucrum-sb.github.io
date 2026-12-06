@@ -12,8 +12,9 @@ import { formatInt, formatCompact, formatLocalTime, formatPct, formatPctSigned, 
 const body = document.getElementById('models-body');
 const PICK_KEY = 'lucrum.models.picked';
 let chart = null;
+let compChart = null;
 let payload = null;
-const view = { picked: [], tier: 'all', fair: true, a: null, b: null };
+const view = { picked: [], tier: 'all', fair: true, a: null, b: null, numbersId: null };
 
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -218,11 +219,12 @@ function comparisonHtml(d) {
   const order = [...ids].sort((x, y) => (skill('All look-aheads', y) ?? -9) - (skill('All look-aheads', x) ?? -9));
   const best = Object.fromEntries(cols.map(([b]) => [b, bestText(order.map((id) => skill(b, id)), pct, { positive: true })]));
   const bestDir = bestText(order.map((id) => c.buckets['All look-aheads']?.[id]?.direction ?? null), (v) => formatPct(v, 0));
+  const style = seriesStyle(view.picked);
   const rows = order.map((id) => {
     const all = c.buckets['All look-aheads']?.[id];
     const dir = all?.direction ?? null;
     return `<tr>
-      <td class="key">${esc(modelName(id))}${id === d.default ? ' <span class="chip chip-accent">default</span>' : ''}</td>
+      <td class="key"><span class="swatch" style="--c:${style[id]?.color || cssVar('--text-2')}"></span>${esc(modelName(id))}${id === d.default ? ' <span class="chip chip-accent">default</span>' : ''}</td>
       ${cols.map(([b, label]) => { const v = skill(b, id); return `<td class="num ${signClass(v ?? 0)}${v !== null && pct(v) === best[b] ? ' best' : ''}" data-label="${label}">${pct(v)}</td>`; }).join('')}
       <td class="num${dir !== null && formatPct(dir, 0) === bestDir ? ' best' : ''}" data-label="Direction">${dir === null ? '–' : formatPct(dir, 0)}</td>
     </tr>`;
@@ -231,12 +233,13 @@ function comparisonHtml(d) {
   const h2hLine = h ? `<p class="dimmer table-note">${esc(modelName(h.a))} vs ${esc(modelName(h.b))}: <span class="${signClass(h.diff)}">${formatPctSigned(h.diff, 2)}</span> skill over ${formatInt(h.days)} days (90% ${formatPctSigned(h.lo90, 2)} to ${formatPctSigned(h.hi90, 2)}).</p>` : '';
   return `
     <p class="dim card-lede">${esc(c.note || '')}</p>
-    <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
+    <div class="table-wrap"><div class="table-scroll"><table class="ledger bench score-table">
       <thead><tr><th>Model</th>${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Direction</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div></div>
     ${h2hLine}
-    <p class="dimmer table-note">${formatCompact(c.rows)} scored forecasts across the same 14 days (Nov 1 – Nov 15). Blue: best.</p>`;
+    <p class="dimmer table-note">${formatCompact(c.rows)} scored forecasts across the same 14 days (Nov 1 – Nov 15). Blue: best.</p>
+    ${c.byHorizon?.length ? `<h3 class="sub-heading">Skill by how far ahead</h3><div class="chart-wrap" style="height:300px"><canvas id="comparison-chart"></canvas></div>` : ''}`;
 }
 
 // --- The release tests ---------------------------------------------------------------------------
@@ -386,27 +389,30 @@ function leansOn(models) {
 
 // --- Chart ---------------------------------------------------------------------------------------
 
-function drawChart(sb) {
-  const el = document.getElementById('score-chart');
-  if (chart) { chart.destroy(); chart = null; }
-  const byHour = view.tier === 'all' ? sb?.byHour : sb?.byHourTier?.[view.tier] ?? sb?.byHour;
-  if (!el || !window.Chart || !byHour?.length) return;
-  const ids = view.picked.filter((id) => byHour.some((r) => r[id] !== null && r[id] !== undefined));
+function lineChartConfig(el, rows, ids, highlightId) {
   const style = seriesStyle(view.picked);
   const label = (h) => (h < 48 ? `${h}h` : `${Math.round((h / 24) * 10) / 10}d`);
-  chart = new window.Chart(el, {
+  return new window.Chart(el, {
     type: 'line',
     data: {
-      labels: byHour.map((r) => label(r.hours)),
+      labels: rows.map((r) => label(r.hours)),
       datasets: ids.map((id) => ({
         label: modelName(id),
-        data: byHour.map((r) => (r[id] === null || r[id] === undefined ? null : r[id] * 100)),
-        borderColor: style[id].color, backgroundColor: style[id].color, borderDash: style[id].dash,
-        borderWidth: id === payload.default ? 2.25 : 1.5, pointRadius: 2, tension: 0.2, spanGaps: false,
+        data: rows.map((r) => (r[id] === null || r[id] === undefined ? null : r[id] * 100)),
+        borderColor: style[id]?.color || cssVar('--text-2'),
+        backgroundColor: style[id]?.color || cssVar('--text-2'),
+        borderDash: style[id]?.dash || [],
+        borderWidth: id === highlightId ? 2.25 : 1.5,
+        pointRadius: 2,
+        pointHoverRadius: 5,
+        pointHoverBorderWidth: 2,
+        tension: 0.2,
+        spanGaps: false,
       })),
     },
     options: {
-      responsive: true, maintainAspectRatio: false, animation: false,
+      responsive: true, maintainAspectRatio: false,
+      animation: { duration: 180 },
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { labels: { color: cssVar('--text-2'), boxWidth: 12 } },
@@ -420,11 +426,45 @@ function drawChart(sb) {
   });
 }
 
+function drawChart(sb) {
+  const el = document.getElementById('score-chart');
+  if (chart) { chart.destroy(); chart = null; }
+  const byHour = view.tier === 'all' ? sb?.byHour : sb?.byHourTier?.[view.tier] ?? sb?.byHour;
+  if (!el || !window.Chart || !byHour?.length) return;
+  const ids = view.picked.filter((id) => byHour.some((r) => r[id] !== null && r[id] !== undefined));
+  chart = lineChartConfig(el, byHour, ids, payload.default);
+}
+
+function drawComparisonChart(c) {
+  const el = document.getElementById('comparison-chart');
+  if (compChart) { compChart.destroy(); compChart = null; }
+  const byHour = c?.byHorizon;
+  if (!el || !window.Chart || !byHour?.length) return;
+  const ids = view.picked.filter((id) => byHour.some((r) => r[id] !== null && r[id] !== undefined));
+  compChart = lineChartConfig(el, byHour, ids, ids[0] ?? payload.default);
+}
+
+function numbersCardHtml(d) {
+  const trained = d.models.filter((m) => m.training);
+  if (!trained.length) return '';
+  if (!trained.some((m) => m.id === view.numbersId)) view.numbersId = trained[0].id;
+  const active = trained.find((m) => m.id === view.numbersId) ?? trained[0];
+  return `
+    <div class="toolbar">
+      <div class="tabs" role="group" aria-label="Model numbers">${trained.map((m) => `
+        <button class="tab" type="button" data-num="${esc(m.id)}" aria-pressed="${m.id === active.id}">${esc(modelName(m.id))}${m.isDefault ? ' <span class="dimmer">·&nbsp;default</span>' : ''}</button>`).join('')}
+      </div>
+    </div>
+    ${numbers(active)}`;
+}
+
 // --- Page ----------------------------------------------------------------------------------------
 
 function render(d) {
   const picked = d.models.filter((m) => view.picked.includes(m.id));
-  const def = d.models.find((m) => m.isDefault);
+  const trained = d.models.filter((m) => m.training);
+  if (!trained.some((m) => m.id === view.numbersId)) view.numbersId = trained[0]?.id ?? null;
+  const activeNum = trained.find((m) => m.id === view.numbersId);
   body.innerHTML = `
     ${pickerHtml(d.models)}
 
@@ -439,7 +479,7 @@ function render(d) {
     <h2 class="section-heading">The models</h2>
     <div class="grid model-grid">${d.models.map(card).join('')}</div>
 
-    ${def && def.training ? `<h2 class="section-heading">${esc(modelName(def.id))} by the numbers</h2><div class="card">${numbers(def)}</div>` : ''}
+    ${activeNum ? `<h2 class="section-heading" id="numbers-heading">${esc(modelName(activeNum.id))} by the numbers</h2><div class="card" id="numbers-card">${numbersCardHtml(d)}</div>` : ''}
 
     <h2 class="section-heading">What each model reads</h2>
     <div class="card">${picked.length ? inputsTable(d.inputs, picked.map((m) => m.id)) : '<p class="dimmer" style="margin:0">Pick a model above.</p>'}</div>
@@ -451,6 +491,7 @@ function render(d) {
     <div class="card">${leansOn(picked)}</div>
     ${d.scoreboard?.computedAt ? `<p class="dimmer table-note">Scoreboard updated ${esc(formatLocalTime(d.scoreboard.computedAt))}.</p>` : ''}`;
   drawChart(d.scoreboard);
+  drawComparisonChart(d.comparison);
 }
 
 /** Re-draws only the scoreboard card (tier, same-days and pair changes), keeping scroll position. */
@@ -459,6 +500,14 @@ function renderScoreboard() {
   if (!el) return;
   el.innerHTML = scoreboardHtml(payload);
   drawChart(payload.scoreboard);
+}
+
+function renderNumbers() {
+  const cardEl = document.getElementById('numbers-card');
+  const headEl = document.getElementById('numbers-heading');
+  const active = payload.models.find((m) => m.id === view.numbersId);
+  if (headEl && active) headEl.textContent = `${modelName(active.id)} by the numbers`;
+  if (cardEl) cardEl.innerHTML = numbersCardHtml(payload);
 }
 
 body.addEventListener('click', (e) => {
@@ -471,7 +520,9 @@ body.addEventListener('click', (e) => {
     return;
   }
   const tier = e.target.closest('[data-tier]');
-  if (tier) { view.tier = tier.dataset.tier; renderScoreboard(); }
+  if (tier) { view.tier = tier.dataset.tier; renderScoreboard(); return; }
+  const num = e.target.closest('[data-num]');
+  if (num) { view.numbersId = num.dataset.num; renderNumbers(); }
 });
 body.addEventListener('change', (e) => {
   if (e.target.id === 'fair-days') { view.fair = e.target.checked; renderScoreboard(); }
@@ -496,5 +547,5 @@ async function load() {
   render(payload);
 }
 
-window.LucrumTheme.onChange(() => { if (payload) drawChart(payload.scoreboard); });
+window.LucrumTheme.onChange(() => { if (payload) { drawChart(payload.scoreboard); drawComparisonChart(payload.comparison); } });
 load();

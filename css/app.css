@@ -403,7 +403,9 @@ table.ledger td.strong { color: var(--text); font-weight: 600; }
   overflow: hidden;
 }
 
-.factor-bars .bar > span { display: block; height: 100%; background: var(--text-2); }
+.factor-bars span[title] { cursor: help; transition: color var(--transition); }
+.factor-bars span[title]:hover { color: var(--text); }
+.factor-bars .bar > span { display: block; height: 100%; background: var(--text-2); transition: width 260ms ease-out, background var(--transition); }
 .factor-bars .bar.is-low > span { background: var(--loss); box-shadow: var(--glow-loss); }
 
 /* Record-a-trade and close forms (account page) */
@@ -673,8 +675,10 @@ table.ledger td.strong { color: var(--text); font-weight: 600; }
 
 /* --- Models page (js/models.js) ---------------------------------------------------------------- */
 .model-grid { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
-.model-card { display: flex; flex-direction: column; }
+.model-card { display: flex; flex-direction: column; transition: border-color var(--transition), box-shadow var(--transition), transform var(--transition); }
+.model-card:hover { border-color: var(--line-strong); transform: translateY(-1px); }
 .model-card.is-default { border-color: var(--accent); box-shadow: var(--glow-accent); }
+.model-card.is-default:hover { border-color: var(--accent); }
 .model-card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .model-card-head h2 { margin: 0; font-family: var(--mono); font-size: 1.25rem; }
 .model-meta { font-size: 0.75rem; margin: 0.3rem 0 0.7rem; font-family: var(--mono); }
@@ -694,7 +698,8 @@ table.ledger .row-note { display: block; font-size: 0.7rem; margin-top: 0.1rem; 
 .card-lede { margin: 0 0 0.9rem; max-width: 80ch; font-size: 0.875rem; }
 .table-note { font-size: 0.75rem; margin: 0.6rem 0 0; max-width: 90ch; }
 .sub-heading { font-size: 0.9rem; margin: 1.2rem 0 0.6rem; }
-.models-toolbar, #scoreboard .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; flex-wrap: wrap; margin: 0 0 0.75rem; }
+.models-toolbar, #scoreboard .toolbar, #numbers-card .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; flex-wrap: wrap; margin: 0 0 0.75rem; }
+#numbers-card .tab { text-transform: none; letter-spacing: 0.02em; }
 .score-table td.key { white-space: nowrap; }
 .score-table .chip { margin-left: 0.35rem; vertical-align: 1px; }
 .swatch { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 2px; background: var(--c); margin-right: 0.5rem; vertical-align: 0; }
