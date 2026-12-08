@@ -48,11 +48,14 @@ export function formatPct(x, decimals = 1) {
   return `${(x * 100).toFixed(decimals)}%`;
 }
 
-/** A percentage that carries a sign, for anything that can go either way. */
+/** A percentage that carries a sign, for anything that can go either way. Normalises tiny values
+ * that round to zero so tables never render "-0.0%" or "+0.0%". */
 export function formatPctSigned(x, decimals = 1) {
   if (absent(x)) return MISSING;
-  const s = (x * 100).toFixed(decimals);
-  return `${x > 0 ? '+' : ''}${s}%`;
+  const v = x * 100;
+  const s = v.toFixed(decimals);
+  if (Number(s) === 0) return `${(0).toFixed(decimals)}%`;
+  return `${v > 0 ? '+' : ''}${s}%`;
 }
 
 /** `pos`/`neg`/`` for colouring a figure by its sign. Zero is neutral, not green. */
@@ -149,10 +152,11 @@ export function itemLabel(id) {
 /** How a page shows a model id (docs/CONTRACTS.md, "Models"): `faunus-2.1` → "Faunus 2.1", and a
  * whole version without its ".0" – `faunus-3.0` → "Faunus 3" (Lucas, 2026-10-08). */
 const DISPLAY_ID = { 'silvanus-2.0': 'faunus-1.0', 'silvanus-2.1': 'faunus-1.1', 'silvanus-2.2': 'faunus-1.2' };
+const FAMILY_CASE = { catboost: 'CatBoost', xgboost: 'XGBoost', ebm: 'EBM' };
 export function modelName(id) {
   const s = DISPLAY_ID[id] ?? String(id ?? '');
   return s
-    .replace(/^([a-z])([a-z]*)-(?=\d)/, (_, a, b) => a.toUpperCase() + b + ' ')
+    .replace(/^([a-z]+)-(?=\d)/, (_, fam) => `${FAMILY_CASE[fam] ?? (fam.charAt(0).toUpperCase() + fam.slice(1))} `)
     .replace(/ (\d+)\.0$/, ' $1');
 }
 

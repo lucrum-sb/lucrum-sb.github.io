@@ -774,7 +774,7 @@ table.ledger td.strong { color: var(--text); font-weight: 600; }
 .models-filter-group { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .models-filter-group > .label { margin: 0; }
 .models-filter-bar .tab { text-transform: none; letter-spacing: 0.01em; font-size: 0.74rem; padding: 0.28rem 0.62rem; display: inline-flex; align-items: center; gap: 0.38rem; }
-.models-filter-bar .t-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dot, var(--text-3)); }
+.t-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--dot, var(--text-3)); flex-shrink: 0; }
 
 /* Section header with right-aligned controls. */
 .section-bar {
@@ -786,15 +786,41 @@ table.ledger td.strong { color: var(--text); font-weight: 600; }
   margin: 1.8rem 0 0.7rem;
 }
 .section-bar .section-heading { margin: 0; }
+.section-bar .tab { text-transform: none; letter-spacing: 0.01em; }
 .section-bar-controls { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; }
+.bench-subbar { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; flex-wrap: wrap; margin: 0 0 0.85rem; }
+.bench-subbar .tab { text-transform: none; letter-spacing: 0.01em; font-size: 0.74rem; }
+.bench-subbar .filter-check { padding-bottom: 0; }
 
-/* Inline hairline skill meter inside benchmark cells. */
+/* Inline hairline skill meter & window tags inside benchmark tables. */
 .skill-cell { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; min-width: 4.1rem; }
 .skill-bar { width: 100%; height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .skill-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--bar-c, var(--text-3)); }
+.win-tag {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--text-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 0.08rem 0.38rem;
+  white-space: nowrap;
+}
 tr.is-anchor td { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
 tr.is-dropped td { opacity: 0.68; }
 tr.is-variant td.key { padding-left: 1.4rem; }
+tr.win-break td { border-top: 2px solid var(--line-strong); }
+tr.is-ref-row td { background: color-mix(in srgb, var(--surface-2) 26%, transparent); }
+tr.group-divider-row td {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-3);
+  background: var(--surface-2);
+  padding: 0.42rem 0.75rem;
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line);
+}
 
 /* Family directory: grouped by model type, clean version ladders inside (zero card-in-card soup). */
 .family-stack { display: flex; flex-direction: column; gap: 0.9rem; }
@@ -818,7 +844,7 @@ tr.is-variant td.key { padding-left: 1.4rem; }
 }
 .family-title { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .family-title h3 { margin: 0; font-size: 1.02rem; font-weight: 600; letter-spacing: -0.015em; }
-.family-tagline { margin: 0; font-size: 0.82rem; color: var(--text-2); max-width: 68ch; }
+.family-tagline { margin: 0.25rem 0 0; font-size: 0.82rem; color: var(--text-2); max-width: 72ch; }
 .family-count { font-family: var(--mono); font-size: 0.7rem; color: var(--text-3); }
 
 /* Version rows inside each family panel. */
@@ -829,7 +855,7 @@ tr.is-variant td.key { padding-left: 1.4rem; }
   list-style: none;
   cursor: pointer;
   display: grid;
-  grid-template-columns: minmax(11rem, auto) 1fr auto;
+  grid-template-columns: minmax(11.5rem, auto) minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.55rem 1.1rem;
   padding: 0.72rem 1.1rem;
@@ -838,8 +864,8 @@ tr.is-variant td.key { padding-left: 1.4rem; }
 .ver-row > summary::-webkit-details-marker { display: none; }
 .ver-row > summary:hover { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
 .ver-row.is-subrow > summary { padding-left: 2rem; background: color-mix(in srgb, var(--surface-2) 22%, transparent); }
-.ver-row-id { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
-.ver-row-sum { font-size: 0.84rem; color: var(--text-2); min-width: 0; }
+.ver-row-id { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; min-width: 0; }
+.ver-row-sum { font-size: 0.84rem; color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
 .ver-row-stats { display: flex; align-items: center; gap: 0.75rem; font-family: var(--mono); font-size: 0.78rem; white-space: nowrap; }
 .ver-stat { display: inline-flex; align-items: baseline; gap: 0.28rem; }
 .ver-stat .k { font-size: 0.65rem; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -865,26 +891,74 @@ tr.is-variant td.key { padding-left: 1.4rem; }
 .ver-sub-item .sub-desc { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 760px) {
-  .ver-row > summary { grid-template-columns: 1fr auto; }
-  .ver-row-sum { grid-column: 1 / -1; order: 3; }
+  .ver-row > summary { grid-template-columns: 1fr; gap: 0.4rem; padding: 0.75rem 0.9rem; }
+  .ver-row.is-subrow > summary { padding-left: 1.4rem; }
+  .ver-row-sum { order: 2; font-size: 0.8rem; }
+  .ver-row-stats { order: 3; flex-wrap: wrap; gap: 0.45rem 0.85rem; white-space: normal; justify-content: flex-start; }
+  .ver-caret { margin-left: auto; }
+}
+
+/* Transposed Training & What-each-reads matrices: keep compact tabular scroll on phones instead of vertical card bloat. */
+@media (max-width: 720px) {
+  .table-scroll:has(table.matrix-table) { overflow-x: auto; }
+  table.ledger.dense.matrix-table { display: table; width: max-content; min-width: 100%; }
+  table.ledger.dense.matrix-table thead { display: table-header-group; }
+  table.ledger.dense.matrix-table tbody { display: table-row-group; }
+  table.ledger.dense.matrix-table tr { display: table-row; padding: 0; border-bottom: none; }
+  table.ledger.dense.matrix-table th,
+  table.ledger.dense.matrix-table td,
+  table.ledger.dense.matrix-table td.key {
+    display: table-cell;
+    width: auto;
+    padding: 0.42rem 0.5rem;
+    border-bottom: 1px solid var(--line);
+    text-align: right;
+    font-weight: normal;
+  }
+  table.ledger.dense.matrix-table th:first-child,
+  table.ledger.dense.matrix-table td:first-child {
+    text-align: left;
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface);
+  }
+  table.ledger.dense.matrix-table td::before { content: none !important; }
+}
+
+/* Leans on most: balanced multi-column cards + Gen 4 input weighting notes. */
+.leans-grid { grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr)); gap: 0.9rem; }
+.leans-card {
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface-2) 25%, var(--surface));
+}
+.leans-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.55rem; }
+.leans-gen4.has-top { margin-top: 1.15rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.leans-note-card {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 /* Existing scoreboard, picker & tabbed deep-dive styles. */
 table.ledger td.best { color: var(--accent); font-weight: 600; }
-table.ledger .row-note { display: block; font-size: 0.7rem; margin-top: 0.1rem; }
+table.ledger .row-note { display: block; font-size: 0.7rem; margin-top: 0.1rem; white-space: normal; max-width: 34ch; }
 .model-picker { display: flex; align-items: center; gap: 0.7rem 1.1rem; flex-wrap: wrap; margin: 0 0 0.85rem; }
 .model-picker > .label { flex: none; margin: 0; }
 .picker-group { display: inline-flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
-.picker-fam { font-family: var(--mono); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-3); }
+.picker-fam { display: inline-flex; align-items: center; gap: 0.32rem; font-family: var(--mono); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-3); }
 .model-picker .tabs { min-width: 0; }
 .model-picker .tab { text-transform: none; letter-spacing: 0.02em; }
-.card-lede { margin: 0 0 0.9rem; max-width: 82ch; font-size: 0.86rem; }
-.table-note { font-size: 0.75rem; margin: 0.65rem 0 0; max-width: 92ch; }
+.card-lede { margin: 0 0 0.9rem; max-width: 86ch; font-size: 0.86rem; }
+.table-note { font-size: 0.75rem; margin: 0.65rem 0 0; max-width: 96ch; }
 .sub-heading { font-size: 0.88rem; margin: 1.2rem 0 0.6rem; }
-.models-toolbar, #scoreboard .toolbar, #specs-card .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; flex-wrap: wrap; margin: 0 0 0.8rem; }
-#specs-card .tab { text-transform: none; letter-spacing: 0.01em; }
-.score-table td.key { white-space: nowrap; }
-.score-table .chip { margin-left: 0.35rem; vertical-align: 1px; }
+.models-toolbar, #bench-card .toolbar, #specs-card .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; flex-wrap: wrap; margin: 0 0 0.8rem; }
+#specs-card .tab, #bench-card .tab { text-transform: none; letter-spacing: 0.01em; }
+.score-table td.key, .matrix-table td.key { white-space: nowrap; }
+.score-table .chip, .matrix-table .chip { margin-left: 0.35rem; vertical-align: 1px; }
 .swatch { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 2px; background: var(--c); margin-right: 0.45rem; vertical-align: 0; }
 .h2h { margin: 1rem 0 0; padding: 0.8rem 0 0; border-top: 1px solid var(--line); }
 .h2h-pick { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
