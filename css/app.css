@@ -835,6 +835,7 @@ tr.is-variant td.key { padding-left: 1.4rem; }
 }
 .ver-row > summary::-webkit-details-marker { display: none; }
 .ver-row > summary:hover { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+.ver-row.is-subrow > summary { padding-left: 2rem; background: color-mix(in srgb, var(--surface-2) 22%, transparent); }
 .ver-row-id { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
 .ver-row-sum { font-size: 0.84rem; color: var(--text-2); min-width: 0; }
 .ver-row-stats { display: flex; align-items: center; gap: 0.75rem; font-family: var(--mono); font-size: 0.78rem; white-space: nowrap; }
