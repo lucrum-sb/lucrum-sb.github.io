@@ -151,7 +151,7 @@ export function itemLabel(id) {
 export function modelName(id) {
   return String(id ?? '')
     .replace(/^([a-z])([a-z]*)-(?=\d)/, (_, a, b) => a.toUpperCase() + b + ' ')
-    .replace(/ (\d+)\.0(?=$|[a-z])/, ' $1');
+    .replace(/ (\d+)\.0$/, ' $1');
 }
 
 export function esc(s) {

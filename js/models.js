@@ -1,9 +1,8 @@
-// Models – GET /models: every forecast model the worker runs, the live scoreboard (each published
-// model forecasting the same items every 6 hours, scored once the real price is in – the fair
-// comparison of the models people actually get), each model's pre-release test, what it reads and
-// how it was trained (docs/CONTRACTS.md). Like the Status page it states results as they are: a tie
-// is called a tie, and a model that loses somewhere says where. Built to stay readable with many
-// models: models are rows in the comparisons, and the wide tables scroll inside their card.
+// Models – GET /models: every model family and generation (Neural, Trees, Vector Search, Touch
+// Odds, Rules), the Gen 4 held-out benchmark (2.75M rows), the live 6-hour scoreboard, historical
+// comparison, release tests, and a compact tabbed technical reference (docs/CONTRACTS.md).
+// Organised primarily by model type and secondarily by generation/version (a.b[letter]) so many
+// models stay crisp, scannable, and uncluttered.
 import { callWorker } from './api.js';
 import './shell.js'; // the header: theme toggle, search, table labels on phones
 import { renderErrorState, classifyFailure } from './errors.js';
@@ -14,13 +13,95 @@ const PICK_KEY = 'lucrum.models.picked';
 let chart = null;
 let compChart = null;
 let payload = null;
-const view = { picked: [], tier: 'all', fair: true, a: null, b: null, numbersId: null };
+const view = {
+  type: 'all',        // all | neural | trees | vector | odds | rules
+  scope: 'all',       // all | live | lab | gen4
+  showVariants: false,
+  showDropped: false,
+  picked: [],
+  tier: 'all',
+  fair: true,
+  a: null,
+  b: null,
+  specTab: 'numbers', // numbers | inputs | training | leans
+  numbersId: null,
+};
 
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-/** A colour (and, past the fifth, a dash) per picked model, by position. */
+// --- Model taxonomy & typography helpers ---------------------------------------------------------
+
+const TYPE_META = {
+  neural: { label: 'Neural', cls: 'type-neural', dot: 'var(--accent)' },
+  trees:  { label: 'Trees',  cls: 'type-trees',  dot: 'var(--buy)' },
+  vector: { label: 'Vector', cls: 'type-vector', dot: 'var(--sell)' },
+  odds:   { label: 'Odds',   cls: 'type-odds',   dot: 'var(--text-2)' },
+  rules:  { label: 'Rules',  cls: 'type-rules',  dot: 'var(--text-3)' },
+};
+
+const FAMILY_TO_TYPE = {
+  minerva: 'neural',
+  faunus: 'trees',
+  silvanus: 'trees',
+  diana: 'vector',
+  fortuna: 'odds',
+  saturn: 'rules',
+  janus: 'trees',
+  catboost: 'trees',
+  xgboost: 'trees',
+  ebm: 'trees',
+};
+
+const DEFAULT_FAMILIES = [
+  { id: 'minerva', name: 'Minerva', type: 'neural', typeLabel: 'Neural Network', tagline: 'Multi-horizon tabular neural curve nets predicting all 34 look-aheads and non-crossing bands in one pass.' },
+  { id: 'faunus', name: 'Faunus', type: 'trees', typeLabel: 'Gradient Trees', tagline: 'Full-market LightGBM tree ensembles trained on every bazaar item and 5-minute history.' },
+  { id: 'diana', name: 'Diana', type: 'vector', typeLabel: 'Vector Search', tagline: 'Non-parametric FAISS nearest-neighbour analog retrieval – zero learned weights, pure empirical quantiles.' },
+  { id: 'fortuna', name: 'Fortuna', type: 'odds', typeLabel: 'Touch Probability', tagline: 'Time-to-target odds classifier answering P(price hits +3%/+5%/+10% within 12h or 48h).' },
+  { id: 'silvanus', name: 'Silvanus', type: 'trees', typeLabel: 'Core Trees', tagline: 'Earlier pooled LightGBM ensembles trained on the top 271 items at hourly resolution.' },
+  { id: 'saturn', name: 'Saturn', type: 'rules', typeLabel: 'Rule Baseline', tagline: 'Per-item own-history mean-reversion curve with zero learned weights.' },
+];
+
+function parseId(id) {
+  const m = String(id ?? '').match(/^([a-z]+)-(\d+)(?:\.(\d+))?([a-z])?(?:-(.*))?$/);
+  if (!m) return { fam: String(id ?? ''), famLabel: modelName(id), major: 0, minor: 0, ver: '', variant: '' };
+  const [, fam, maj, min, letter] = m;
+  const major = Number(maj);
+  const minor = min !== undefined ? Number(min) : 0;
+  const ver = letter ? `${maj}.${min ?? '0'}` : (minor === 0 ? maj : `${maj}.${min}`);
+  return {
+    fam,
+    famLabel: fam.charAt(0).toUpperCase() + fam.slice(1),
+    major,
+    minor,
+    ver,
+    variant: letter || '',
+  };
+}
+
+function typeOfId(id, explicitType) {
+  if (explicitType && TYPE_META[explicitType]) return explicitType;
+  const { fam } = parseId(id);
+  return FAMILY_TO_TYPE[fam] || 'trees';
+}
+
+function typeBadge(type) {
+  const t = TYPE_META[type] || TYPE_META.trees;
+  return `<span class="type-tag ${t.cls}">${esc(t.label)}</span>`;
+}
+
+/** Distinct visual separation between Family name, Major.Minor version pill, and trailing variant letter. */
+function modelNameHtml(id, { showFamily = true } = {}) {
+  const p = parseId(id);
+  const verHtml = p.ver
+    ? `<span class="m-ver${p.major >= 4 ? ' gen-4' : ''}">${esc(p.ver)}${p.variant ? `<span class="m-var">${esc(p.variant)}</span>` : ''}</span>`
+    : '';
+  return showFamily
+    ? `<span class="m-id"><span class="m-fam">${esc(p.famLabel)}</span>${verHtml}</span>`
+    : `<span class="m-id">${verHtml || `<span class="m-fam">${esc(modelName(id))}</span>`}</span>`;
+}
+
 function seriesStyle(ids) {
   const palette = [cssVar('--accent'), cssVar('--buy'), cssVar('--sell'), cssVar('--loss'), cssVar('--text-2')];
   const out = {};
@@ -35,27 +116,337 @@ function seriesStyle(ids) {
 const day = (ts) => (ts ? new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '–');
 const shortDay = (ts) => (ts ? new Date(ts).toLocaleDateString(undefined, { year: '2-digit', month: 'short', day: 'numeric' }) : '–');
 const pct = (v) => (v === null || v === undefined ? '–' : formatPctSigned(v, 1));
-/**
- * The text of the best of `vals` as the page shows it (`fmt`), or null with fewer than two values to
- * compare – or, with `positive`, when even the best is not above zero (blue on the least bad of
- * models that all lose to a flat price would read as a good result). Cells are marked by comparing
- * their shown text with this, so two cells that read the same are marked together and a cell is
- * never marked for a difference too small to show.
- */
+const pct2 = (v) => (v === null || v === undefined ? '–' : formatPctSigned(v, 2));
+
 const bestText = (vals, fmt, { positive = false } = {}) => {
   const ok = vals.filter((v) => Number.isFinite(v));
   if (ok.length < 2) return null;
   const top = Math.max(...ok);
-  return positive && (!(top > 0) || fmt(top) === fmt(0)) ? null : fmt(top); // "+0.0%" is not a win
+  return positive && (!(top > 0) || fmt(top) === fmt(0)) ? null : fmt(top);
 };
 
-// --- Which models are compared -------------------------------------------------------------------
+// --- Top filter bar (Model Type + Scope) ---------------------------------------------------------
+
+function filterBarHtml(d) {
+  const types = [
+    ['all', 'All types', null],
+    ['neural', 'Neural', 'var(--accent)'],
+    ['trees', 'Trees', 'var(--buy)'],
+    ['vector', 'Vector', 'var(--sell)'],
+    ['odds', 'Odds', 'var(--text-2)'],
+    ['rules', 'Rules', 'var(--text-3)'],
+  ];
+  const scopes = [
+    ['all', 'All'],
+    ['gen4', 'Gen 4'],
+    ['live', 'Live'],
+    ['lab', 'Lab'],
+  ];
+  const hasLab = Boolean(d.lab?.models?.length);
+  return `
+    <div class="models-filter-bar" role="region" aria-label="Filter models">
+      <div class="models-filter-group">
+        <span class="label">Type</span>
+        <div class="tabs" role="group" aria-label="Model type">
+          ${types.map(([k, label, dot]) => `
+            <button class="tab" type="button" data-type="${k}" aria-pressed="${view.type === k}">
+              ${dot ? `<span class="t-dot" style="--dot:${dot}"></span>` : ''}${label}
+            </button>`).join('')}
+        </div>
+      </div>
+      ${hasLab ? `
+      <div class="models-filter-group">
+        <span class="label">View</span>
+        <div class="tabs" role="group" aria-label="Model status and generation">
+          ${scopes.map(([k, label]) => `
+            <button class="tab" type="button" data-scope="${k}" aria-pressed="${view.scope === k}">${label}</button>`).join('')}
+        </div>
+      </div>` : ''}
+    </div>`;
+}
+
+// --- Section 1: Gen 4 Held-Out Lab Benchmark (2.75M rows) ----------------------------------------
+
+function labBenchmarkHtml(d) {
+  const lab = d.lab;
+  if (!lab?.models?.length) return '';
+  const scored = lab.models.filter((m) => m.metrics);
+  const visible = scored.filter((m) => {
+    if (m.dropped && !view.showDropped) return false;
+    if (m.variantOf && !view.showVariants) return false;
+    if (view.type !== 'all' && typeOfId(m.id, m.type) !== view.type) return false;
+    if (view.scope === 'live' && m.status !== 'live') return false;
+    if (view.scope === 'lab' && m.status !== 'lab') return false;
+    if (view.scope === 'gen4' && m.gen < 4 && m.id !== lab.baseline) return false;
+    return true;
+  });
+
+  const cols = [
+    ['all', 'All', true],
+    ['h12', '<= 12h', true],
+    ['h48', '12h–2d', false],
+    ['h5d', '2–5d', false],
+    ['gt5', '> 5d', false],
+    ['liquid', 'Liquid', false],
+  ];
+  const order = [...visible].sort((a, b) => (b.metrics.all ?? -9) - (a.metrics.all ?? -9));
+  const best = Object.fromEntries(cols.map(([k]) => [k, bestText(order.map((m) => m.metrics[k]), pct2, { positive: true })]));
+  const maxPos = Object.fromEntries(cols.filter(([, , bar]) => bar).map(([k]) => [k, Math.max(0.01, ...order.map((m) => Math.max(0, m.metrics[k] ?? 0)))]));
+
+  const barColor = (t) => (TYPE_META[t]?.dot || 'var(--text-3)');
+
+  const rowsHtml = order.map((m) => {
+    const t = typeOfId(m.id, m.type);
+    const isAnchor = m.id === lab.baseline;
+    const statusChip = m.status === 'live'
+      ? '<span class="chip chip-live">live</span>'
+      : m.dropped ? '<span class="chip chip-drop">dropped</span>'
+      : m.winner ? '<span class="chip chip-accent">best</span>'
+      : '<span class="chip chip-lab">lab</span>';
+    const cls = [isAnchor ? 'is-anchor' : '', m.dropped ? 'is-dropped' : '', m.variantOf ? 'is-variant' : ''].filter(Boolean).join(' ');
+    return `<tr${cls ? ` class="${cls}"` : ''}>
+      <td class="key">${modelNameHtml(m.id)} ${statusChip}</td>
+      <td data-label="Type">${typeBadge(t)}</td>
+      ${cols.map(([k, label, showBar]) => {
+        const v = m.metrics[k];
+        const isBest = v !== null && v !== undefined && pct2(v) === best[k];
+        const numText = pct2(v);
+        if (showBar && Number.isFinite(v) && v > 0) {
+          const w = Math.min(100, Math.round((v / maxPos[k]) * 100));
+          return `<td class="num ${signClass(v)}${isBest ? ' best' : ''}" data-label="${label}"><span class="skill-cell"><span>${numText}</span><span class="skill-bar"><span style="width:${w}%;--bar-c:${barColor(t)}"></span></span></span></td>`;
+        }
+        return `<td class="num ${signClass(v ?? 0)}${isBest ? ' best' : ''}" data-label="${label}">${numText}</td>`;
+      }).join('')}
+      <td class="num dimmer" data-label="Train">${m.trainMin ? `${Math.round(m.trainMin)}m` : '–'}</td>
+    </tr>`;
+  }).join('');
+
+  return `
+    <div class="section-bar">
+      <h2 class="section-heading">Gen 4 benchmark</h2>
+      <div class="section-bar-controls">
+        <label class="filter-check"><input type="checkbox" id="toggle-variants"${view.showVariants ? ' checked' : ''} /><span>All variants (a–e)</span></label>
+        <label class="filter-check"><input type="checkbox" id="toggle-dropped"${view.showDropped ? ' checked' : ''} /><span>Dropped baselines</span></label>
+      </div>
+    </div>
+    <div class="card">
+      <p class="dim card-lede">${esc(lab.note)}</p>
+      ${order.length ? `
+      <div class="table-wrap"><div class="table-scroll"><table class="ledger bench score-table">
+        <thead><tr>
+          <th>Model</th>
+          <th>Type</th>
+          ${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}
+          <th class="num">Train</th>
+        </tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table></div></div>
+      <p class="dimmer table-note">${formatCompact(lab.rows)} held-out forecasts across ${formatInt(lab.items)} items (holdout ${esc(lab.holdout)}). Blue: best in column. Showing family winners and live Faunus 3.1 anchor by default.</p>`
+      : '<p class="dimmer" style="margin:0">No benchmarked models match the active filter.</p>'}
+    </div>`;
+}
+
+// --- Section 2: Model Families Directory (grouped by type, version ladder inside) ----------------
+
+function buildFamilyCatalog(d) {
+  const families = d.families?.length ? d.families : DEFAULT_FAMILIES;
+  const liveById = Object.fromEntries((d.models ?? []).map((m) => [m.id, m]));
+  const labById = Object.fromEntries((d.lab?.models ?? []).map((m) => [m.id, m]));
+
+  // Merge live + non-dropped lab models per family (deduplicating faunus-3.1 which is in both).
+  const byFamily = Object.fromEntries(families.map((f) => [f.id, []]));
+  const seen = new Set();
+
+  const pushModel = (entry) => {
+    if (seen.has(entry.id) || entry.dropped) return;
+    seen.add(entry.id);
+    if (!byFamily[entry.family]) byFamily[entry.family] = [];
+    byFamily[entry.family].push(entry);
+  };
+
+  for (const m of d.lab?.models ?? []) {
+    if (m.dropped) continue;
+    const live = liveById[m.id];
+    const p = parseId(m.id);
+    pushModel({
+      id: m.id,
+      family: m.family || p.fam,
+      type: typeOfId(m.id, m.type),
+      gen: m.gen ?? p.major,
+      major: p.major,
+      minor: p.minor,
+      variant: p.variant,
+      variantOf: m.variantOf || null,
+      winner: Boolean(m.winner),
+      status: live ? 'live' : 'lab',
+      isDefault: Boolean(live?.isDefault),
+      released: live?.released || m.released || null,
+      arch: m.arch || null,
+      summary: live?.summary || m.summary || '',
+      strengths: live?.strengths || m.strengths || '',
+      weaknesses: live?.weaknesses || m.weaknesses || '',
+      metrics: m.metrics || null,
+      training: live?.training || null,
+    });
+  }
+
+  for (const m of d.models ?? []) {
+    const p = parseId(m.id);
+    const lab = labById[m.id];
+    pushModel({
+      id: m.id,
+      family: p.fam,
+      type: typeOfId(m.id),
+      gen: p.major,
+      major: p.major,
+      minor: p.minor,
+      variant: p.variant,
+      variantOf: null,
+      winner: false,
+      status: 'live',
+      isDefault: Boolean(m.isDefault),
+      released: m.released || null,
+      arch: m.training ? `${formatInt(m.training.inputs)} inputs · ${formatInt(m.training.trees)} trees · ${formatCompact(m.training.parameters)} params` : 'No learned weights',
+      summary: m.summary || '',
+      strengths: m.strengths || '',
+      weaknesses: m.weaknesses || '',
+      metrics: lab?.metrics || null,
+      training: m.training || null,
+    });
+  }
+
+  // Sort versions inside each family newest-first: major desc, minor desc, variant asc (a before b).
+  for (const list of Object.values(byFamily)) {
+    list.sort((a, b) => (b.major - a.major) || (b.minor - a.minor) || a.variant.localeCompare(b.variant));
+  }
+  return { families, byFamily };
+}
+
+function versionStatsHtml(m) {
+  if (m.metrics) {
+    const parts = [];
+    if (m.metrics.all !== null && m.metrics.all !== undefined) {
+      parts.push(`<span class="ver-stat"><span class="k">all</span><span class="${signClass(m.metrics.all)}">${pct2(m.metrics.all)}</span></span>`);
+    }
+    if (m.metrics.h12 !== null && m.metrics.h12 !== undefined) {
+      parts.push(`<span class="ver-stat"><span class="k">&lt;=12h</span><span class="${signClass(m.metrics.h12)}">${pct2(m.metrics.h12)}</span></span>`);
+    }
+    if (m.metrics.liquid !== null && m.metrics.liquid !== undefined && parts.length < 3) {
+      parts.push(`<span class="ver-stat"><span class="k">liq</span><span class="${signClass(m.metrics.liquid)}">${pct2(m.metrics.liquid)}</span></span>`);
+    }
+    return parts.join('');
+  }
+  if (m.training) {
+    return `<span class="ver-stat"><span class="k">trees</span><span class="dim">${formatInt(m.training.trees)}</span></span>
+            <span class="ver-stat"><span class="k">items</span><span class="dim">${formatInt(m.training.items)}</span></span>`;
+  }
+  if (m.id === 'fortuna-4.0') {
+    return `<span class="ver-stat"><span class="k">targets</span><span class="dim">+3/5/10%</span></span>`;
+  }
+  return `<span class="ver-stat"><span class="dimmer">baseline</span></span>`;
+}
+
+function familiesDirectoryHtml(d) {
+  const { families, byFamily } = buildFamilyCatalog(d);
+  const panels = [];
+
+  for (const fam of families) {
+    if (view.type !== 'all' && fam.type !== view.type) continue;
+    const allItems = byFamily[fam.id] ?? [];
+    const filtered = allItems.filter((m) => {
+      if (view.scope === 'live' && m.status !== 'live') return false;
+      if (view.scope === 'lab' && m.status !== 'lab') return false;
+      if (view.scope === 'gen4' && m.gen < 4) return false;
+      return true;
+    });
+    if (!filtered.length) continue;
+
+    // Group sub-variants (e.g. minerva-4.0b..e under minerva-4.0a) unless "All variants" is checked.
+    const subByParent = {};
+    for (const m of filtered) {
+      if (m.variantOf) {
+        if (!subByParent[m.variantOf]) subByParent[m.variantOf] = [];
+        subByParent[m.variantOf].push(m);
+      }
+    }
+    const primaries = view.showVariants ? filtered : filtered.filter((m) => !m.variantOf);
+
+    const rowsHtml = primaries.map((m) => {
+      const subs = !view.showVariants ? (subByParent[m.id] ?? []) : [];
+      const badge = m.isDefault
+        ? '<span class="chip chip-accent">default</span>'
+        : m.status === 'live'
+          ? '<span class="chip chip-live">live</span>'
+          : m.winner
+            ? '<span class="chip chip-accent">lab best</span>'
+            : '<span class="chip chip-lab">lab</span>';
+      const subBadge = subs.length ? `<span class="dimmer mono" style="font-size:0.68rem">+${subs.length} var</span>` : '';
+      return `
+        <details class="ver-row">
+          <summary>
+            <div class="ver-row-id">
+              ${modelNameHtml(m.id)}
+              ${badge}
+              ${subBadge}
+            </div>
+            <div class="ver-row-sum">${esc(m.summary)}</div>
+            <div class="ver-row-stats">
+              ${versionStatsHtml(m)}
+              <span class="ver-caret" aria-hidden="true">&#9656;</span>
+            </div>
+          </summary>
+          <div class="ver-detail">
+            ${m.arch || m.released ? `<p class="ver-arch">${m.released ? `Released ${esc(day(Date.parse(m.released)))}` : ''}${m.released && m.arch ? ' · ' : ''}${m.arch ? esc(m.arch) : ''}</p>` : ''}
+            ${m.strengths || m.weaknesses ? `
+            <dl class="ver-notes">
+              ${m.strengths ? `<dt>Better at</dt><dd>${esc(m.strengths)}</dd>` : ''}
+              ${m.weaknesses ? `<dt>Worse at</dt><dd>${esc(m.weaknesses)}</dd>` : ''}
+            </dl>` : ''}
+            ${subs.length ? `
+            <div class="ver-subvariants">
+              <p class="ver-subvariants-title">Tested variants (${subs.length})</p>
+              <div class="ver-sub-grid">
+                ${subs.map((s) => `
+                  <div class="ver-sub-item">
+                    <span>${modelNameHtml(s.id, { showFamily: false })} <span class="sub-desc">${esc(s.arch?.split('·')[0]?.trim() || '')}</span></span>
+                    <span class="num ${signClass(s.metrics?.all ?? 0)}">${s.metrics ? pct2(s.metrics.all) : '–'}</span>
+                  </div>`).join('')}
+              </div>
+            </div>` : ''}
+          </div>
+        </details>`;
+    }).join('');
+
+    panels.push(`
+      <section class="family-panel">
+        <div class="family-head">
+          <div>
+            <div class="family-title">
+              ${typeBadge(fam.type)}
+              <h3>${esc(fam.name)}</h3>
+              <span class="family-count">${primaries.length} version${primaries.length === 1 ? '' : 's'}</span>
+            </div>
+            <p class="family-tagline">${esc(fam.tagline)}</p>
+          </div>
+        </div>
+        <div class="ver-list">${rowsHtml}</div>
+      </section>`);
+  }
+
+  return `
+    <div class="section-bar">
+      <h2 class="section-heading">Model families</h2>
+      <span class="dimmer mono" style="font-size:0.72rem">Click any version for details · Major = tech jump · Minor = refinement · Letter = variant</span>
+    </div>
+    ${panels.length ? `<div class="family-stack">${panels.join('')}</div>` : '<div class="card"><p class="dimmer" style="margin:0">No model families match the active filter.</p></div>'}`;
+}
+
+// --- Live models comparison picker (grouped by family) -------------------------------------------
 
 function loadPicked(ids) {
   const read = (key) => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(v) ? v : null; } catch (err) { return null; } };
   const saved = read(PICK_KEY);
-  if (!saved) return ids.slice(); // first visit: every model
-  // Models published since the last visit are added, so nothing new stays hidden.
+  if (!saved) return ids.slice();
   const known = read(`${PICK_KEY}.known`) ?? ids;
   return ids.filter((id) => saved.includes(id) || !known.includes(id));
 }
@@ -68,23 +459,34 @@ function savePicked() {
 }
 
 function pickerHtml(models) {
+  const groups = new Map();
+  for (const m of models) {
+    const { famLabel } = parseId(m.id);
+    if (!groups.has(famLabel)) groups.set(famLabel, []);
+    groups.get(famLabel).push(m);
+  }
   return `
-    <div class="model-picker" role="group" aria-label="Models to compare">
-      <span class="label">Compare</span>
-      <div class="tabs">${models.map((m) => `
-        <button class="tab" type="button" data-pick="${esc(m.id)}" aria-pressed="${view.picked.includes(m.id)}">${esc(modelName(m.id))}${m.isDefault ? ' <span class="dimmer">·&nbsp;default</span>' : ''}</button>`).join('')}
-      </div>
+    <div class="model-picker" role="group" aria-label="Live models to compare">
+      <span class="label">Compare live</span>
+      ${[...groups].map(([fam, list]) => `
+        <div class="picker-group">
+          <span class="picker-fam">${esc(fam)}</span>
+          <div class="tabs">${list.map((m) => {
+            const p = parseId(m.id);
+            const verLabel = p.ver ? `${p.ver}${p.variant}` : modelName(m.id);
+            return `<button class="tab" type="button" data-pick="${esc(m.id)}" aria-pressed="${view.picked.includes(m.id)}">${esc(verLabel)}${m.isDefault ? ' <span class="dimmer">·&nbsp;def</span>' : ''}</button>`;
+          }).join('')}</div>
+        </div>`).join('')}
     </div>`;
 }
 
-// --- The live scoreboard -------------------------------------------------------------------------
+// --- Live scoreboard -----------------------------------------------------------------------------
 
 const BUCKETS = [['upTo12h', 'Up to 12h'], ['12hTo2d', '12h–2d'], ['2dTo5d', '2–5d'], ['over5d', 'Over 5d'], ['all', 'All']];
 const TIERS = [['all', 'All'], ['liquid', 'Liquid'], ['mid', 'Mid'], ['thin', 'Thin']];
 const add = (acc, a) => { if (a) for (let i = 0; i < 5; i++) acc[i] += a[i] ?? 0; return acc; };
 const skillOf = (a) => (a && a[1] > 0 ? 1 - a[0] / a[1] : null);
 
-/** One model's sums on one day for the chosen tier: { bucket: [error, flat, rightDir, dirCounted, n] }. */
 function daySums(dayEntry, id, tier) {
   const byTier = dayEntry.m?.[id];
   const out = Object.fromEntries(BUCKETS.map(([b]) => [b, [0, 0, 0, 0, 0]]));
@@ -96,7 +498,6 @@ function daySums(dayEntry, id, tier) {
   return out;
 }
 
-/** Sums per model over the days in view – with `fair`, only days every compared model was scored. */
 function aggregate(sb, ids, tier, fair) {
   const days = (sb?.days ?? []).filter((d) => !fair || ids.every((id) => daySums(d, id, tier).all[4] > 0));
   const out = {};
@@ -107,7 +508,6 @@ function aggregate(sb, ids, tier, fair) {
   return { days, sums: out };
 }
 
-/** A over B on the days both were scored: the skill difference, and a 90% range from resampling days. */
 function headToHead(sb, a, b, tier) {
   const rows = [];
   for (const d of sb?.days ?? []) {
@@ -119,7 +519,6 @@ function headToHead(sb, a, b, tier) {
     const s = rs.reduce((acc, r) => { for (let i = 0; i < 4; i++) acc[i] += r[i]; return acc; }, [0, 0, 0, 0]);
     return s[1] > 0 && s[3] > 0 ? (1 - s[0] / s[1]) - (1 - s[2] / s[3]) : 0;
   };
-  // Deterministic resampling, so the page shows the same range on every load.
   let seed = 7;
   const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
   const draws = [];
@@ -135,9 +534,8 @@ function scoreboardHtml(d) {
   const scored = sb && Object.values(sb.totals ?? {}).some((t) => t?.all?.all?.n > 0);
   const intro = `
     <p class="dim card-lede">
-      Every 6 hours each model forecasts the same ${formatInt(120)} items, scored 2 hours to 14 days
-      later against the real price. Only forecasts made after release count. Skill: how much less
-      error than a flat price.
+      Every 6 hours each live Worker model forecasts the same ${formatInt(120)} items, scored 2 hours to 14 days
+      later against the real price. Only forecasts made after release count.
     </p>`;
   if (!scored) {
     return `${intro}<p class="dimmer" style="margin:0">${sb?.snapshots
@@ -150,11 +548,12 @@ function scoreboardHtml(d) {
   const order = [...inView].sort((x, y) => (skillOf(sums[y].all) ?? -9) - (skillOf(sums[x].all) ?? -9));
   const best = Object.fromEntries(BUCKETS.map(([b]) => [b, bestText(order.map((id) => skillOf(sums[id][b])), pct, { positive: true })]));
   const since = Object.fromEntries((sb.models ?? []).map((m) => [m.id, m.since]));
+  const style = seriesStyle(view.picked);
   const rows = order.map((id) => {
     const s = sums[id];
     const dir = s.all[3] > 0 ? s.all[2] / s.all[3] : null;
     return `<tr>
-      <td class="key"><span class="swatch" style="--c:${seriesStyle(view.picked)[id].color}"></span>${esc(modelName(id))}${id === d.default ? ' <span class="chip chip-accent">default</span>' : ''}</td>
+      <td class="key"><span class="swatch" style="--c:${style[id].color}"></span>${modelNameHtml(id)}${id === d.default ? ' <span class="chip chip-accent">default</span>' : ''}</td>
       ${BUCKETS.map(([b, label]) => { const v = skillOf(s[b]); return `<td class="num ${signClass(v ?? 0)}${v !== null && pct(v) === best[b] ? ' best' : ''}" data-label="${label}">${pct(v)}</td>`; }).join('')}
       <td class="num" data-label="Direction">${dir === null ? '–' : formatPct(dir, 0)}</td>
       <td class="num dim" data-label="Scored">${formatCompact(s.all[4])}</td>
@@ -170,6 +569,7 @@ function scoreboardHtml(d) {
     : h.days < 5 ? 'Too early to call.'
     : h.lo > 0 ? `${esc(modelName(view.a))} ahead.` : h.hi < 0 ? `${esc(modelName(view.b))} ahead.` : 'A tie so far.';
   return `${intro}
+    ${pickerHtml(d.models)}
     <div class="toolbar">
       <div class="tabs" role="group" aria-label="Which items">${TIERS.map(([k, label]) => `<button class="tab" type="button" data-tier="${k}" aria-pressed="${view.tier === k}">${label}</button>`).join('')}</div>
       <label class="filter-check"><input type="checkbox" id="fair-days"${view.fair ? ' checked' : ''} /><span>Same days only</span></label>
@@ -193,22 +593,22 @@ function scoreboardHtml(d) {
         <span class="dimmer">(90% ${formatPctSigned(h.lo, 2)} to ${formatPctSigned(h.hi, 2)})</span> – ${verdict}</p>` : `<p class="dimmer h2h-result">${verdict}</p>`}
     </div>` : ''}
     <h3 class="sub-heading">Skill by how far ahead</h3>
-    <div class="chart-wrap" style="height:300px"><canvas id="score-chart"></canvas></div>
-    <p class="dimmer table-note">${view.tier === 'all' ? 'All items' : `${TIERS.find(([k]) => k === view.tier)[1]} items`}, since each went live. Short look-aheads score low for every model – prices barely move in hours.</p>`;
+    <div class="chart-wrap" style="height:280px"><canvas id="score-chart"></canvas></div>
+    <p class="dimmer table-note">${view.tier === 'all' ? 'All items' : `${TIERS.find(([k]) => k === view.tier)[1]} items`}, since each went live.</p>`;
 }
 
-// --- Same 14-day historical comparison (Nov 1 – Nov 15) ------------------------------------------
+// --- 28-day historical comparison & release tests ------------------------------------------------
 
 function comparisonHtml(d) {
   const c = d.comparison;
   if (!c?.buckets || !c?.models?.length) return '';
   const ids = view.picked.filter((id) => c.models.includes(id));
-  if (!ids.length) return '<p class="dimmer" style="margin:0">None of the models picked above is in this comparison.</p>';
+  if (!ids.length) return '<p class="dimmer" style="margin:0">None of the live models picked above is in this comparison.</p>';
   const cols = [
-    ['Up to 12 hours', 'Up to 12h'],
+    ['Up to 12 hours', '<= 12h'],
     ['12 hours to 2 days', '12h–2d'],
     ['2 to 5 days', '2–5d'],
-    ['Over 5 days', 'Over 5d'],
+    ['Over 5 days', '> 5d'],
     ['All look-aheads', 'All'],
     ['Top 80 traded items', 'Top 80'],
     ['Liquid items', 'Liquid'],
@@ -224,15 +624,15 @@ function comparisonHtml(d) {
     const all = c.buckets['All look-aheads']?.[id];
     const dir = all?.direction ?? null;
     return `<tr>
-      <td class="key"><span class="swatch" style="--c:${style[id]?.color || cssVar('--text-2')}"></span>${esc(modelName(id))}${id === d.default ? ' <span class="chip chip-accent">default</span>' : ''}</td>
+      <td class="key"><span class="swatch" style="--c:${style[id]?.color || cssVar('--text-2')}"></span>${modelNameHtml(id)}${id === d.default ? ' <span class="chip chip-accent">default</span>' : ''}</td>
       ${cols.map(([b, label]) => { const v = skill(b, id); return `<td class="num ${signClass(v ?? 0)}${v !== null && pct(v) === best[b] ? ' best' : ''}" data-label="${label}">${pct(v)}</td>`; }).join('')}
       <td class="num${dir !== null && formatPct(dir, 0) === bestDir ? ' best' : ''}" data-label="Direction">${dir === null ? '–' : formatPct(dir, 0)}</td>
     </tr>`;
   }).join('');
   const h = c.headToHead;
   const h2hLine = h ? `<p class="dimmer table-note">${esc(modelName(h.a))} vs ${esc(modelName(h.b))}: <span class="${signClass(h.diff)}">${formatPctSigned(h.diff, 2)}</span> skill over ${formatInt(h.days)} days (90% ${formatPctSigned(h.lo90, 2)} to ${formatPctSigned(h.hi90, 2)}).</p>` : '';
-  const spanLabel = c.from && c.to ? `${shortDay(Date.parse(c.from))} – ${shortDay(Date.parse(c.to))}` : 'Nov 1 – Nov 15';
-  const spanDays = c.from && c.to ? Math.round((Date.parse(c.to) - Date.parse(c.from)) / 86_400_000) : 14;
+  const spanLabel = c.from && c.to ? `${shortDay(Date.parse(c.from))} – ${shortDay(Date.parse(c.to))}` : 'Oct 1 – Oct 29';
+  const spanDays = c.from && c.to ? Math.round((Date.parse(c.to) - Date.parse(c.from)) / 86_400_000) : 28;
   return `
     <p class="dim card-lede">${esc(c.note || '')}</p>
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench score-table">
@@ -241,12 +641,9 @@ function comparisonHtml(d) {
     </table></div></div>
     ${h2hLine}
     <p class="dimmer table-note">${formatCompact(c.rows)} scored forecasts across the same ${formatInt(spanDays)} days (${esc(spanLabel)}). Blue: best.</p>
-    ${c.byHorizon?.length ? `<h3 class="sub-heading">Skill by how far ahead</h3><div class="chart-wrap" style="height:300px"><canvas id="comparison-chart"></canvas></div>` : ''}`;
+    ${c.byHorizon?.length ? `<h3 class="sub-heading">Skill by how far ahead</h3><div class="chart-wrap" style="height:280px"><canvas id="comparison-chart"></canvas></div>` : ''}`;
 }
 
-// --- The release tests ---------------------------------------------------------------------------
-
-/** Every learned model on the same 28-day window (comp.release when present, else each model's own holdout). */
 function releaseHtml(models, comp) {
   const cols = [['upTo2d', 'Up to 2d'], ['upTo5d', 'Up to 5d'], ['over5d', 'Over 5d'], ['top5d', 'Top 80, to 5d'], ['direction', 'Direction']];
   const shared = comp?.release?.models ?? null;
@@ -268,35 +665,18 @@ function releaseHtml(models, comp) {
     }
   }
   const lede = shared
-    ? `Same 28 days (${esc(shortDay(Date.parse(comp.release.from)))} – ${esc(shortDay(Date.parse(comp.release.to)))}) on the same ${formatInt(comp.release.items)} stratified items for every model, so blue marks the best across all of them. Note: Faunus 3.1's final weights were trained up to Dec 6.`
-    : 'Trained up to a cut-off, scored on the 28 unseen days after it. Faunus 2 on are tested on every item, earlier models on the top 271, so blue marks the best within each group; the scoreboard compares across them.';
+    ? `Same 28 days (${esc(shortDay(Date.parse(comp.release.from)))} – ${esc(shortDay(Date.parse(comp.release.to)))}) on the same ${formatInt(comp.release.items)} stratified items for every live model.`
+    : 'Trained up to a cut-off, scored on the 28 unseen days after it.';
   return `
     <p class="dim card-lede">${lede}</p>
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench">
       <thead><tr><th>Model</th>${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}<th class="num">Items</th></tr></thead>
-      <tbody>${rows.map((m) => { const h = recOf(m); const nItems = itemsOf(m); return `<tr><td class="key">${esc(modelName(m.id))}</td>${cols.map(([k, label]) => `<td class="num ${k === 'direction' ? '' : signClass(h[k] ?? 0)}${Number.isFinite(h[k]) && fmt(k, h[k]) === best[m.id][k] ? ' best' : ''}" data-label="${label}">${fmt(k, h[k])}</td>`).join('')}<td class="num dimmer" data-label="Items">${nItems ? formatInt(nItems) : '–'}</td></tr>`; }).join('')}</tbody>
+      <tbody>${rows.map((m) => { const h = recOf(m); const nItems = itemsOf(m); return `<tr><td class="key">${modelNameHtml(m.id)}</td>${cols.map(([k, label]) => `<td class="num ${k === 'direction' ? '' : signClass(h[k] ?? 0)}${Number.isFinite(h[k]) && fmt(k, h[k]) === best[m.id][k] ? ' best' : ''}" data-label="${label}">${fmt(k, h[k])}</td>`).join('')}<td class="num dimmer" data-label="Items">${nItems ? formatInt(nItems) : '–'}</td></tr>`; }).join('')}</tbody>
     </table></div></div>
     ${without.length ? `<p class="dimmer table-note">No test (nothing learned): ${without.map((m) => esc(modelName(m.id))).join(', ')}.</p>` : ''}`;
 }
 
-// --- Model cards and the detail tables -----------------------------------------------------------
-
-function card(m) {
-  const t = m.training;
-  return `
-    <div class="card model-card${m.isDefault ? ' is-default' : ''}">
-      <div class="model-card-head">
-        <h2>${esc(modelName(m.id))}</h2>
-        ${m.isDefault ? '<span class="chip chip-accent">Default</span>' : ''}
-      </div>
-      <p class="dimmer model-meta">Released ${esc(day(Date.parse(m.released)))}${t ? ` · ${formatInt(t.inputs)} inputs · ${formatInt(t.trees)} trees · ${formatCompact(t.parameters)} parameters` : ' · no learned trees'}</p>
-      ${m.summary ? `<p class="model-summary">${esc(m.summary)}</p>` : ''}
-      ${m.strengths || m.weaknesses ? `<dl class="model-notes">
-        ${m.strengths ? `<dt>Better at</dt><dd>${esc(m.strengths)}</dd>` : ''}
-        ${m.weaknesses ? `<dt>Worse at</dt><dd>${esc(m.weaknesses)}</dd>` : ''}
-      </dl>` : ''}
-    </div>`;
-}
+// --- Unified Tabbed Technical Reference Card -----------------------------------------------------
 
 function inputsTable(inputs, ids) {
   const cell = (v) => (v === true ? '<span class="pos">✓</span>' : v === false || v === undefined ? '<span class="dimmer">–</span>' : `<span class="dim">${esc(v)}</span>`);
@@ -336,10 +716,6 @@ function trainingTable(models) {
     <div class="table-wrap"><div class="table-scroll"><table class="ledger dense">
       <thead><tr><th></th>${models.map((m) => `<th class="num">${esc(modelName(m.id))}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(([label, f, note, more]) => {
-        // Rows where more means more to learn from (items, examples, history) mark the most; inputs,
-        // look-aheads and test size are facts, not merits, so they are not marked.
-        // Shown text is compared, as above: `f` formats a training record, so the most is formatted
-        // through the record that holds it.
         const trained = models.filter((m) => m.training && more && more(m.training) > 0);
         const most = trained.length > 1 ? trained.reduce((a, b) => (more(b.training) > more(a.training) ? b : a)) : null;
         const top = most ? f(most.training) : null;
@@ -348,7 +724,6 @@ function trainingTable(models) {
     </table></div></div>`;
 }
 
-/** The default model in a handful of big numbers. */
 function numbers(m) {
   const t = m.training;
   if (!t) return '';
@@ -364,7 +739,6 @@ function numbers(m) {
     </div>`;
 }
 
-// Plain-English names for the inputs a model splits on most; anything else shows its code.
 const INPUT_NAMES = {
   h: 'how far ahead', lprice: 'price level', spread: 'buy–sell spread', spgap: 'spread vs usual', act: 'trading activity',
   flowimb: 'buy vs sell flow', bookimb: 'order book lean', side: 'buy or sell side', tod: 'time of day ahead', tod0: 'time of day now',
@@ -377,10 +751,9 @@ const INPUT_NAMES = {
 };
 const inputName = (n) => INPUT_NAMES[n] ?? (/^gap(\d+)$/.test(n) ? `vs ${n.slice(3)}h average` : /^mom(\d+)$/.test(n) ? `${n.slice(3)}h move` : n);
 
-/** For each learned model, the inputs its trees split on most. */
 function leansOn(models) {
   const learned = models.filter((m) => m.training && m.training.topInputs && m.training.topInputs.length);
-  if (!learned.length) return '<p class="dimmer" style="margin:0">None of the models picked has learned trees.</p>';
+  if (!learned.length) return '<p class="dimmer" style="margin:0">None of the live models picked has learned trees.</p>';
   return `
     <div class="grid model-grid">${learned.map((m) => {
       const top = m.training.topInputs;
@@ -397,7 +770,46 @@ function leansOn(models) {
     <p class="dimmer table-note">Share of all splits testing each input. Hover for its code.</p>`;
 }
 
-// --- Chart ---------------------------------------------------------------------------------------
+function specsCardHtml(d) {
+  const picked = d.models.filter((m) => view.picked.includes(m.id));
+  const trained = d.models.filter((m) => m.training);
+  if (!trained.some((m) => m.id === view.numbersId)) view.numbersId = trained[0]?.id ?? null;
+  const active = trained.find((m) => m.id === view.numbersId) ?? trained[0];
+  const tabs = [
+    ['numbers', 'By the numbers'],
+    ['inputs', 'What each reads'],
+    ['training', 'Training'],
+    ['leans', 'Leans on most'],
+    ['release', 'Release tests'],
+  ];
+  let pane = '';
+  if (view.specTab === 'numbers') {
+    pane = trained.length ? `
+      <div class="toolbar">
+        <div class="tabs" role="group" aria-label="Live model numbers">${trained.map((m) => `
+          <button class="tab" type="button" data-num="${esc(m.id)}" aria-pressed="${m.id === active.id}">${esc(modelName(m.id))}${m.isDefault ? ' <span class="dimmer">·&nbsp;def</span>' : ''}</button>`).join('')}
+        </div>
+      </div>
+      ${numbers(active)}` : '<p class="dimmer" style="margin:0">No trained live models.</p>';
+  } else if (view.specTab === 'inputs') {
+    pane = picked.length ? inputsTable(d.inputs, picked.map((m) => m.id)) : '<p class="dimmer" style="margin:0">Pick a live model in the scoreboard above.</p>';
+  } else if (view.specTab === 'training') {
+    pane = picked.length ? trainingTable(picked) : '<p class="dimmer" style="margin:0">Pick a live model in the scoreboard above.</p>';
+  } else if (view.specTab === 'leans') {
+    pane = leansOn(picked);
+  } else {
+    pane = releaseHtml(picked, d.comparison);
+  }
+  return `
+    <div class="toolbar">
+      <div class="tabs" role="tablist" aria-label="Technical details">
+        ${tabs.map(([k, label]) => `<button class="tab" type="button" role="tab" data-spec="${k}" aria-pressed="${view.specTab === k}">${label}</button>`).join('')}
+      </div>
+    </div>
+    ${pane}`;
+}
+
+// --- Charts --------------------------------------------------------------------------------------
 
 function lineChartConfig(el, rows, ids, highlightId) {
   const style = seriesStyle(view.picked);
@@ -454,57 +866,29 @@ function drawComparisonChart(c) {
   compChart = lineChartConfig(el, byHour, ids, ids[0] ?? payload.default);
 }
 
-function numbersCardHtml(d) {
-  const trained = d.models.filter((m) => m.training);
-  if (!trained.length) return '';
-  if (!trained.some((m) => m.id === view.numbersId)) view.numbersId = trained[0].id;
-  const active = trained.find((m) => m.id === view.numbersId) ?? trained[0];
-  return `
-    <div class="toolbar">
-      <div class="tabs" role="group" aria-label="Model numbers">${trained.map((m) => `
-        <button class="tab" type="button" data-num="${esc(m.id)}" aria-pressed="${m.id === active.id}">${esc(modelName(m.id))}${m.isDefault ? ' <span class="dimmer">·&nbsp;default</span>' : ''}</button>`).join('')}
-      </div>
-    </div>
-    ${numbers(active)}`;
-}
-
-// --- Page ----------------------------------------------------------------------------------------
+// --- Page render ---------------------------------------------------------------------------------
 
 function render(d) {
-  const picked = d.models.filter((m) => view.picked.includes(m.id));
-  const trained = d.models.filter((m) => m.training);
-  if (!trained.some((m) => m.id === view.numbersId)) view.numbersId = trained[0]?.id ?? null;
-  const activeNum = trained.find((m) => m.id === view.numbersId);
   body.innerHTML = `
-    ${pickerHtml(d.models)}
+    ${filterBarHtml(d)}
+
+    ${labBenchmarkHtml(d)}
+
+    ${familiesDirectoryHtml(d)}
 
     <h2 class="section-heading">Live scoreboard</h2>
     <div class="card" id="scoreboard">${scoreboardHtml(d)}</div>
 
-    ${d.comparison?.buckets ? `<h2 class="section-heading">${d.comparison.from && d.comparison.to ? `${formatInt(Math.round((Date.parse(d.comparison.to) - Date.parse(d.comparison.from)) / 86_400_000))}-day comparison (${esc(shortDay(Date.parse(d.comparison.from)))} – ${esc(shortDay(Date.parse(d.comparison.to)))})` : 'Comparison'}</h2><div class="card">${comparisonHtml(d)}</div>` : ''}
+    ${d.comparison?.buckets ? `<h2 class="section-heading">${d.comparison.from && d.comparison.to ? `${formatInt(Math.round((Date.parse(d.comparison.to) - Date.parse(d.comparison.from)) / 86_400_000))}-day live comparison (${esc(shortDay(Date.parse(d.comparison.from)))} – ${esc(shortDay(Date.parse(d.comparison.to)))})` : 'Comparison'}</h2><div class="card">${comparisonHtml(d)}</div>` : ''}
 
-    <h2 class="section-heading">Release tests</h2>
-    <div class="card">${releaseHtml(picked, d.comparison)}</div>
+    <h2 class="section-heading">Technical details</h2>
+    <div class="card" id="specs-card">${specsCardHtml(d)}</div>
 
-    <h2 class="section-heading">The models</h2>
-    <div class="grid model-grid">${d.models.map(card).join('')}</div>
-
-    ${activeNum ? `<h2 class="section-heading" id="numbers-heading">${esc(modelName(activeNum.id))} by the numbers</h2><div class="card" id="numbers-card">${numbersCardHtml(d)}</div>` : ''}
-
-    <h2 class="section-heading">What each model reads</h2>
-    <div class="card">${picked.length ? inputsTable(d.inputs, picked.map((m) => m.id)) : '<p class="dimmer" style="margin:0">Pick a model above.</p>'}</div>
-
-    <h2 class="section-heading">Training</h2>
-    <div class="card">${picked.length ? trainingTable(picked) : '<p class="dimmer" style="margin:0">Pick a model above.</p>'}</div>
-
-    <h2 class="section-heading">What each model leans on most</h2>
-    <div class="card">${leansOn(picked)}</div>
-    ${d.scoreboard?.computedAt ? `<p class="dimmer table-note">Scoreboard updated ${esc(formatLocalTime(d.scoreboard.computedAt))}.</p>` : ''}`;
+    ${d.scoreboard?.computedAt ? `<p class="dimmer table-note">Live scoreboard updated ${esc(formatLocalTime(d.scoreboard.computedAt))}.</p>` : ''}`;
   drawChart(d.scoreboard);
   drawComparisonChart(d.comparison);
 }
 
-/** Re-draws only the scoreboard card (tier, same-days and pair changes), keeping scroll position. */
 function renderScoreboard() {
   const el = document.getElementById('scoreboard');
   if (!el) return;
@@ -512,31 +896,39 @@ function renderScoreboard() {
   drawChart(payload.scoreboard);
 }
 
-function renderNumbers() {
-  const cardEl = document.getElementById('numbers-card');
-  const headEl = document.getElementById('numbers-heading');
-  const active = payload.models.find((m) => m.id === view.numbersId);
-  if (headEl && active) headEl.textContent = `${modelName(active.id)} by the numbers`;
-  if (cardEl) cardEl.innerHTML = numbersCardHtml(payload);
+function renderSpecs() {
+  const el = document.getElementById('specs-card');
+  if (el) el.innerHTML = specsCardHtml(payload);
 }
 
 body.addEventListener('click', (e) => {
+  const typeBtn = e.target.closest('[data-type]');
+  if (typeBtn) { view.type = typeBtn.dataset.type; render(payload); return; }
+  const scopeBtn = e.target.closest('[data-scope]');
+  if (scopeBtn) { view.scope = scopeBtn.dataset.scope; render(payload); return; }
   const pick = e.target.closest('[data-pick]');
   if (pick) {
     const id = pick.dataset.pick;
-    view.picked = view.picked.includes(id) ? view.picked.filter((x) => x !== id) : payload.models.map((m) => m.id).filter((x) => x === id || view.picked.includes(x));
+    view.picked = view.picked.includes(id)
+      ? view.picked.filter((x) => x !== id)
+      : payload.models.map((m) => m.id).filter((x) => x === id || view.picked.includes(x));
     savePicked();
     render(payload);
     return;
   }
   const tier = e.target.closest('[data-tier]');
   if (tier) { view.tier = tier.dataset.tier; renderScoreboard(); return; }
+  const spec = e.target.closest('[data-spec]');
+  if (spec) { view.specTab = spec.dataset.spec; renderSpecs(); return; }
   const num = e.target.closest('[data-num]');
-  if (num) { view.numbersId = num.dataset.num; renderNumbers(); }
+  if (num) { view.numbersId = num.dataset.num; renderSpecs(); }
 });
+
 body.addEventListener('change', (e) => {
-  if (e.target.id === 'fair-days') { view.fair = e.target.checked; renderScoreboard(); }
-  if (e.target.id === 'h2h-a') { view.a = e.target.value; if (view.b === view.a) view.b = null; renderScoreboard(); }
+  if (e.target.id === 'toggle-variants') { view.showVariants = e.target.checked; render(payload); return; }
+  if (e.target.id === 'toggle-dropped') { view.showDropped = e.target.checked; render(payload); return; }
+  if (e.target.id === 'fair-days') { view.fair = e.target.checked; renderScoreboard(); return; }
+  if (e.target.id === 'h2h-a') { view.a = e.target.value; if (view.b === view.a) view.b = null; renderScoreboard(); return; }
   if (e.target.id === 'h2h-b') { view.b = e.target.value; if (view.a === view.b) view.a = null; renderScoreboard(); }
 });
 

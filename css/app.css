@@ -704,34 +704,185 @@ table.ledger td.strong { color: var(--text); font-weight: 600; }
 
 /* --- Models page (js/models.js) ---------------------------------------------------------------- */
 .model-grid { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
-.model-card { display: flex; flex-direction: column; transition: border-color var(--transition), box-shadow var(--transition), transform var(--transition); }
-.model-card:hover { border-color: var(--line-strong); transform: translateY(-1px); }
-.model-card.is-default { border-color: var(--accent); box-shadow: var(--glow-accent); }
-.model-card.is-default:hover { border-color: var(--accent); }
-.model-card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.model-card-head h2 { margin: 0; font-family: var(--mono); font-size: 1.25rem; }
-.model-meta { font-size: 0.75rem; margin: 0.3rem 0 0.7rem; font-family: var(--mono); }
-.model-summary { font-size: 0.875rem; margin: 0 0 0.8rem; }
-.model-notes { margin: auto 0 0; font-size: 0.8rem; display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.7rem; }
-.model-notes dt { color: var(--text-3); font-family: var(--mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; padding-top: 0.1rem; }
-.model-notes dd { margin: 0; color: var(--text-2); }
-.chip { font-family: var(--mono); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.15rem 0.45rem; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); color: var(--text-2); }
-.chip-accent { border-color: var(--accent); color: var(--accent); }
+.chip { font-family: var(--mono); font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.14rem 0.44rem; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); color: var(--text-2); }
+.chip-accent { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.chip-live { border-color: color-mix(in srgb, var(--buy) 50%, var(--line)); color: var(--buy); background: color-mix(in srgb, var(--buy) 8%, transparent); }
+.chip-lab { border-color: var(--line-strong); color: var(--text-3); background: var(--surface-2); }
+.chip-drop { border-color: color-mix(in srgb, var(--loss) 40%, var(--line)); color: var(--loss); background: color-mix(in srgb, var(--loss) 7%, transparent); }
+
+/* Model type pills – primary visual differentiator across families (strictly Lucrum tokens). */
+.type-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  font-family: var(--mono);
+  font-size: 0.64rem;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 0.14rem 0.46rem;
+  border-radius: var(--radius-sm);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.type-tag::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.9;
+}
+.type-neural { color: var(--accent); background: color-mix(in srgb, var(--accent) 11%, transparent); }
+.type-trees  { color: var(--buy);    background: color-mix(in srgb, var(--buy) 10%, transparent); }
+.type-vector { color: var(--sell);   background: color-mix(in srgb, var(--sell) 11%, transparent); }
+.type-odds   { color: var(--text-2); background: color-mix(in srgb, var(--text-2) 12%, transparent); }
+.type-rules  { color: var(--text-3); background: var(--surface-2); }
+
+/* Structured model name: family name + distinct version pill + subtle variant letter. */
+.m-id { display: inline-flex; align-items: baseline; gap: 0.4rem; white-space: nowrap; }
+.m-fam { font-family: var(--sans); font-weight: 550; color: var(--text); letter-spacing: -0.01em; }
+.m-ver {
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  padding: 0.04rem 0.36rem;
+  border-radius: var(--radius-sm);
+  line-height: 1.35;
+}
+.m-ver .m-var { color: var(--accent); font-weight: 600; margin-left: 0.04rem; }
+.m-ver.gen-4 { color: var(--text); border-color: var(--line-strong); }
+
+/* Top filter strip: clean single bar separating Model Type (left) and Scope (right). */
+.models-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.85rem;
+  margin: 0 0 1.35rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.models-filter-group { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.models-filter-group > .label { margin: 0; }
+.models-filter-bar .tab { text-transform: none; letter-spacing: 0.01em; font-size: 0.74rem; padding: 0.28rem 0.62rem; display: inline-flex; align-items: center; gap: 0.38rem; }
+.models-filter-bar .t-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dot, var(--text-3)); }
+
+/* Section header with right-aligned controls. */
+.section-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  flex-wrap: wrap;
+  margin: 1.8rem 0 0.7rem;
+}
+.section-bar .section-heading { margin: 0; }
+.section-bar-controls { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; }
+
+/* Inline hairline skill meter inside benchmark cells. */
+.skill-cell { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; min-width: 4.1rem; }
+.skill-bar { width: 100%; height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.skill-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--bar-c, var(--text-3)); }
+tr.is-anchor td { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+tr.is-dropped td { opacity: 0.68; }
+tr.is-variant td.key { padding-left: 1.4rem; }
+
+/* Family directory: grouped by model type, clean version ladders inside (zero card-in-card soup). */
+.family-stack { display: flex; flex-direction: column; gap: 0.9rem; }
+.family-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: border-color var(--transition);
+}
+.family-panel:hover { border-color: var(--line-strong); }
+.family-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem 1.25rem;
+  flex-wrap: wrap;
+  padding: 0.9rem 1.1rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-2) 40%, var(--surface));
+}
+.family-title { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.family-title h3 { margin: 0; font-size: 1.02rem; font-weight: 600; letter-spacing: -0.015em; }
+.family-tagline { margin: 0; font-size: 0.82rem; color: var(--text-2); max-width: 68ch; }
+.family-count { font-family: var(--mono); font-size: 0.7rem; color: var(--text-3); }
+
+/* Version rows inside each family panel. */
+.ver-list { display: flex; flex-direction: column; }
+.ver-row { border-bottom: 1px solid var(--line); }
+.ver-row:last-child { border-bottom: 0; }
+.ver-row > summary {
+  list-style: none;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: minmax(11rem, auto) 1fr auto;
+  align-items: center;
+  gap: 0.55rem 1.1rem;
+  padding: 0.72rem 1.1rem;
+  transition: background var(--transition);
+}
+.ver-row > summary::-webkit-details-marker { display: none; }
+.ver-row > summary:hover { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+.ver-row-id { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+.ver-row-sum { font-size: 0.84rem; color: var(--text-2); min-width: 0; }
+.ver-row-stats { display: flex; align-items: center; gap: 0.75rem; font-family: var(--mono); font-size: 0.78rem; white-space: nowrap; }
+.ver-stat { display: inline-flex; align-items: baseline; gap: 0.28rem; }
+.ver-stat .k { font-size: 0.65rem; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.ver-caret { color: var(--text-3); font-family: var(--mono); font-size: 0.72rem; transition: transform var(--transition); margin-left: 0.2rem; }
+.ver-row[open] .ver-caret { transform: rotate(90deg); color: var(--text-2); }
+
+.ver-detail {
+  padding: 0.1rem 1.1rem 0.9rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  font-size: 0.82rem;
+  background: color-mix(in srgb, var(--surface-2) 30%, transparent);
+}
+.ver-arch { font-family: var(--mono); font-size: 0.74rem; color: var(--text-3); margin: 0; }
+.ver-notes { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; }
+.ver-notes dt { color: var(--text-3); font-family: var(--mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; padding-top: 0.12rem; }
+.ver-notes dd { margin: 0; color: var(--text-2); }
+.ver-subvariants { margin-top: 0.2rem; padding-top: 0.55rem; border-top: 1px dashed var(--line); }
+.ver-subvariants-title { font-family: var(--mono); font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); margin: 0 0 0.4rem; }
+.ver-sub-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.45rem 0.9rem; }
+.ver-sub-item { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; font-size: 0.78rem; padding: 0.28rem 0.5rem; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); }
+.ver-sub-item .sub-desc { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 760px) {
+  .ver-row > summary { grid-template-columns: 1fr auto; }
+  .ver-row-sum { grid-column: 1 / -1; order: 3; }
+}
+
+/* Existing scoreboard, picker & tabbed deep-dive styles. */
 table.ledger td.best { color: var(--accent); font-weight: 600; }
 table.ledger .row-note { display: block; font-size: 0.7rem; margin-top: 0.1rem; }
-/* Which models are compared: a wrapping row, so any number of models fits on any width. */
-.model-picker { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; margin: 0 0 0.5rem; }
-.model-picker > .label { flex: none; }
+.model-picker { display: flex; align-items: center; gap: 0.7rem 1.1rem; flex-wrap: wrap; margin: 0 0 0.85rem; }
+.model-picker > .label { flex: none; margin: 0; }
+.picker-group { display: inline-flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+.picker-fam { font-family: var(--mono); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-3); }
 .model-picker .tabs { min-width: 0; }
 .model-picker .tab { text-transform: none; letter-spacing: 0.02em; }
-.card-lede { margin: 0 0 0.9rem; max-width: 80ch; font-size: 0.875rem; }
-.table-note { font-size: 0.75rem; margin: 0.6rem 0 0; max-width: 90ch; }
-.sub-heading { font-size: 0.9rem; margin: 1.2rem 0 0.6rem; }
-.models-toolbar, #scoreboard .toolbar, #numbers-card .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; flex-wrap: wrap; margin: 0 0 0.75rem; }
-#numbers-card .tab { text-transform: none; letter-spacing: 0.02em; }
+.card-lede { margin: 0 0 0.9rem; max-width: 82ch; font-size: 0.86rem; }
+.table-note { font-size: 0.75rem; margin: 0.65rem 0 0; max-width: 92ch; }
+.sub-heading { font-size: 0.88rem; margin: 1.2rem 0 0.6rem; }
+.models-toolbar, #scoreboard .toolbar, #specs-card .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; flex-wrap: wrap; margin: 0 0 0.8rem; }
+#specs-card .tab { text-transform: none; letter-spacing: 0.01em; }
 .score-table td.key { white-space: nowrap; }
 .score-table .chip { margin-left: 0.35rem; vertical-align: 1px; }
-.swatch { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 2px; background: var(--c); margin-right: 0.5rem; vertical-align: 0; }
+.swatch { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 2px; background: var(--c); margin-right: 0.45rem; vertical-align: 0; }
 .h2h { margin: 1rem 0 0; padding: 0.8rem 0 0; border-top: 1px solid var(--line); }
 .h2h-pick { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .h2h-pick .input { width: auto; min-width: 0; max-width: 100%; flex: 0 1 12rem; }
