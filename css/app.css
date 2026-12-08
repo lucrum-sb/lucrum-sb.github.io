@@ -708,6 +708,7 @@ table.ledger td.strong { color: var(--text); font-weight: 600; }
 .chip-accent { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .chip-live { border-color: color-mix(in srgb, var(--buy) 50%, var(--line)); color: var(--buy); background: color-mix(in srgb, var(--buy) 8%, transparent); }
 .chip-lab { border-color: var(--line-strong); color: var(--text-3); background: var(--surface-2); }
+.chip-past { border-color: var(--line); color: var(--text-3); background: transparent; }
 .chip-drop { border-color: color-mix(in srgb, var(--loss) 40%, var(--line)); color: var(--loss); background: color-mix(in srgb, var(--loss) 7%, transparent); }
 
 /* Model type pills – primary visual differentiator across families (strictly Lucrum tokens). */
@@ -737,6 +738,7 @@ table.ledger td.strong { color: var(--text); font-weight: 600; }
 .type-trees  { color: var(--buy);    background: color-mix(in srgb, var(--buy) 10%, transparent); }
 .type-vector { color: var(--sell);   background: color-mix(in srgb, var(--sell) 11%, transparent); }
 .type-odds   { color: var(--text-2); background: color-mix(in srgb, var(--text-2) 12%, transparent); }
+.type-sim    { color: var(--text-2); background: color-mix(in srgb, var(--accent) 7%, var(--surface-2)); }
 .type-rules  { color: var(--text-3); background: var(--surface-2); }
 
 /* Structured model name: family name + distinct version pill + subtle variant letter. */

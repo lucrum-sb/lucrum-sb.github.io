@@ -1,7 +1,7 @@
 // Models – GET /models: every model family and generation (Neural, Trees, Vector Search, Touch
-// Odds, Rules) unified across the entire page – 1-month (28-day) Gen 4 benchmark + horizon charts,
-// family version ladders, live 6-hour scoreboard (14d), 28-day live comparison, release tests, and
-// a tabbed technical reference covering every live and lab model (docs/CONTRACTS.md).
+// Odds, Path Simulator, Rules) unified across the entire page – 1-month (28-day) Gen 4 benchmark +
+// horizon charts, family version ladders (live, lab & past), live 6-hour scoreboard (14d), 28-day
+// live comparison, release tests, and a tabbed technical reference covering every model (docs/CONTRACTS.md).
 import { callWorker } from './api.js';
 import './shell.js'; // the header: theme toggle, search, table labels on phones
 import { renderErrorState, classifyFailure } from './errors.js';
@@ -14,8 +14,8 @@ let chart = null;
 let compChart = null;
 let payload = null;
 const view = {
-  type: 'all',          // all | neural | trees | vector | odds | rules
-  scope: 'all',         // all | gen4 | live | lab
+  type: 'all',          // all | neural | trees | vector | odds | sim | rules
+  scope: 'all',         // all | gen4 | live | lab | past
   showSubmodels: false, // consistent global toggle for trailing-letter sub-models (a..e)
   showDropped: false,   // rejected benchmark baselines (CatBoost, XGBoost, EBM)
   labChartMode: 'curve', // curve | bars
@@ -35,24 +35,25 @@ function cssVar(name) {
 // --- Model taxonomy & typography helpers ---------------------------------------------------------
 
 const TYPE_META = {
-  neural: { label: 'Neural', cls: 'type-neural', dot: 'var(--accent)', varName: '--accent' },
-  trees:  { label: 'Trees',  cls: 'type-trees',  dot: 'var(--buy)',    varName: '--buy' },
-  vector: { label: 'Vector', cls: 'type-vector', dot: 'var(--sell)',   varName: '--sell' },
-  odds:   { label: 'Odds',   cls: 'type-odds',   dot: 'var(--text-2)', varName: '--text-2' },
-  rules:  { label: 'Rules',  cls: 'type-rules',  dot: 'var(--text-3)', varName: '--text-3' },
+  neural: { label: 'Neural',    cls: 'type-neural', dot: 'var(--accent)', varName: '--accent' },
+  trees:  { label: 'Trees',     cls: 'type-trees',  dot: 'var(--buy)',    varName: '--buy' },
+  vector: { label: 'Vector',    cls: 'type-vector', dot: 'var(--sell)',   varName: '--sell' },
+  odds:   { label: 'Odds',      cls: 'type-odds',   dot: 'var(--text-2)', varName: '--text-2' },
+  sim:    { label: 'Simulator', cls: 'type-sim',    dot: 'var(--text-2)', varName: '--text-2' },
+  rules:  { label: 'Rules',     cls: 'type-rules',  dot: 'var(--text-3)', varName: '--text-3' },
 };
 
 const FAMILY_TO_TYPE = {
   minerva: 'neural', faunus: 'trees', silvanus: 'trees', diana: 'vector',
-  fortuna: 'odds', saturn: 'rules', janus: 'trees', catboost: 'trees', xgboost: 'trees', ebm: 'trees',
+  fortuna: 'odds', janus: 'sim', saturn: 'rules', catboost: 'trees', xgboost: 'trees', ebm: 'trees',
 };
 
 const DEFAULT_FAMILIES = [
   { id: 'minerva', name: 'Minerva', type: 'neural', typeLabel: 'Neural Network', tagline: 'Multi-horizon tabular neural curve nets predicting all 34 look-aheads and non-crossing bands in one pass.' },
-  { id: 'faunus', name: 'Faunus', type: 'trees', typeLabel: 'Gradient Trees', tagline: 'Full-market LightGBM tree ensembles trained on every bazaar item and 5-minute history.' },
+  { id: 'faunus', name: 'Faunus', type: 'trees', typeLabel: 'Gradient Trees', tagline: 'LightGBM tree ensembles from Gen 1 (271 items, hourly) through Gen 2–3 (full market, 5-min) to Gen 4 horizon specialists.' },
   { id: 'diana', name: 'Diana', type: 'vector', typeLabel: 'Vector Search', tagline: 'Non-parametric FAISS nearest-neighbour analog retrieval – zero learned weights, pure empirical quantiles.' },
   { id: 'fortuna', name: 'Fortuna', type: 'odds', typeLabel: 'Touch Probability', tagline: 'Time-to-target odds classifier answering P(price hits +3%/+5%/+10% within 12h or 48h).' },
-  { id: 'silvanus', name: 'Silvanus', type: 'trees', typeLabel: 'Core Trees', tagline: 'Earlier pooled LightGBM ensembles trained on the top 271 items at hourly resolution.' },
+  { id: 'janus', name: 'Janus', type: 'sim', typeLabel: 'Path Simulator', tagline: 'Two-clock (5-minute + 2-hour) Monte Carlo tree simulator rolling out 128 joint buy/sell price paths.' },
   { id: 'saturn', name: 'Saturn', type: 'rules', typeLabel: 'Rule Baseline', tagline: 'Per-item own-history mean-reversion curve with zero learned weights.' },
 ];
 
@@ -150,7 +151,7 @@ function buildUnifiedCatalog(d) {
       variantOf: m.variantOf || null,
       winner: Boolean(m.winner),
       dropped: Boolean(m.dropped),
-      status: live ? 'live' : 'lab',
+      status: live ? 'live' : (m.status || 'lab'),
       isDefault: Boolean(live?.isDefault),
       released: live?.released || m.released || null,
       arch: m.arch || null,
@@ -208,6 +209,7 @@ function filterModels(list, { includeDropped = false, keepBaseline = null } = {}
     if (view.type !== 'all' && m.type !== view.type) return false;
     if (view.scope === 'live' && m.status !== 'live') return false;
     if (view.scope === 'lab' && m.status !== 'lab') return false;
+    if (view.scope === 'past' && m.status !== 'past') return false;
     if (view.scope === 'gen4' && m.gen < 4 && m.id !== keepBaseline) return false;
     return true;
   });
@@ -222,6 +224,7 @@ function filterBarHtml(d) {
     ['trees', 'Trees', 'var(--buy)'],
     ['vector', 'Vector', 'var(--sell)'],
     ['odds', 'Odds', 'var(--text-2)'],
+    ['sim', 'Simulator', 'var(--text-2)'],
     ['rules', 'Rules', 'var(--text-3)'],
   ];
   const scopes = [
@@ -229,6 +232,7 @@ function filterBarHtml(d) {
     ['gen4', 'Gen 4'],
     ['live', 'Live'],
     ['lab', 'Lab'],
+    ['past', 'Past'],
   ];
   const hasLab = Boolean(d.lab?.models?.length);
   return `
@@ -286,6 +290,7 @@ function labBenchmarkHtml(d) {
     const isAnchor = m.id === lab.baseline;
     const statusChip = m.status === 'live'
       ? '<span class="chip chip-live">live</span>'
+      : m.status === 'past' ? '<span class="chip chip-past">past</span>'
       : m.dropped ? '<span class="chip chip-drop">dropped</span>'
       : m.winner ? '<span class="chip chip-accent">best</span>'
       : '<span class="chip chip-lab">lab</span>';
@@ -437,9 +442,17 @@ function versionStatsHtml(m) {
     if (m.metrics.liquid != null && parts.length < 3) parts.push(`<span class="ver-stat"><span class="k">liq</span><span class="${signClass(m.metrics.liquid)}">${pct2(m.metrics.liquid)}</span></span>`);
     return parts.join('');
   }
+  if (m.training?.kind === 'sim') {
+    return `<span class="ver-stat"><span class="k">paths</span><span class="dim">${formatInt(m.training.paths || 128)}</span></span>
+            <span class="ver-stat"><span class="k">items</span><span class="dim">${formatInt(m.training.items)}</span></span>`;
+  }
   if (m.training?.trees) {
     return `<span class="ver-stat"><span class="k">trees</span><span class="dim">${formatInt(m.training.trees)}</span></span>
             <span class="ver-stat"><span class="k">items</span><span class="dim">${formatInt(m.training.items)}</span></span>`;
+  }
+  if (m.training?.items && m.training?.kind === 'trees') {
+    return `<span class="ver-stat"><span class="k">items</span><span class="dim">${formatInt(m.training.items)}</span></span>
+            <span class="ver-stat"><span class="k">leaves</span><span class="dim">${formatInt(m.training.params?.numLeaves || 63)}</span></span>`;
   }
   if (m.training?.parameters) {
     return `<span class="ver-stat"><span class="k">params</span><span class="dim">${formatCompact(m.training.parameters)}</span></span>`;
@@ -460,6 +473,7 @@ function familiesDirectoryHtml(d) {
       view.scope === 'all'
       || (view.scope === 'live' && m.status === 'live')
       || (view.scope === 'lab' && m.status === 'lab')
+      || (view.scope === 'past' && m.status === 'past')
       || (view.scope === 'gen4' && m.gen >= 4)
     ));
     if (!famModels.length) continue;
@@ -482,9 +496,11 @@ function familiesDirectoryHtml(d) {
         ? '<span class="chip chip-accent">default</span>'
         : m.status === 'live'
           ? '<span class="chip chip-live">live</span>'
-          : m.winner
-            ? '<span class="chip chip-accent">lab best</span>'
-            : '<span class="chip chip-lab">lab</span>';
+          : m.status === 'past'
+            ? '<span class="chip chip-past">past</span>'
+            : m.winner
+              ? '<span class="chip chip-accent">lab best</span>'
+              : '<span class="chip chip-lab">lab</span>';
       const subBadge = subs.length ? `<span class="dimmer mono" style="font-size:0.68rem">+${subs.length} sub</span>` : '';
       return `
         <details class="ver-row${m.variantOf ? ' is-subrow' : ''}">
@@ -548,8 +564,15 @@ function familiesDirectoryHtml(d) {
 
 // --- Live scoreboard (6-hour live, up to 14d) ----------------------------------------------------
 
+const LEGACY_PICK_MAP = {
+  'silvanus-2.0': 'faunus-1.0',
+  'silvanus-2.1': 'faunus-1.1',
+  'silvanus-2.2': 'faunus-1.2',
+};
+const mapLegacyIds = (arr) => arr.map((id) => LEGACY_PICK_MAP[id] || id);
+
 function loadPicked(ids) {
-  const read = (key) => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(v) ? v : null; } catch (err) { return null; } };
+  const read = (key) => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(v) ? mapLegacyIds(v) : null; } catch (err) { return null; } };
   const saved = read(PICK_KEY);
   if (!saved) return ids.slice();
   const known = read(`${PICK_KEY}.known`) ?? ids;
@@ -790,16 +813,28 @@ function numbersTilesHtml(m) {
       </div>`;
   }
 
+  if (t.kind === 'sim') {
+    return `
+      <div class="grid grid-3">
+        ${tile('Monte Carlo paths', formatInt(t.paths || 128), 'joint buy/sell simulated trajectories')}
+        ${tile('Step clocks', '5m + 2h', '5-minute steps to 48h, then 2-hour out to 14d')}
+        ${tile('Training examples', formatCompact(t.examples), `${formatInt(t.items)} items, ${formatInt(t.sets || 6)} step ensembles`)}
+        ${tile('Inputs', formatInt(t.inputs), 'price, spread, flow, book, events, calendar')}
+        ${tile('Leaves', formatInt(t.params?.numLeaves || 63), `LightGBM step models · lr ${t.params?.learningRate ?? 0.05}`)}
+        ${tile('Uncertainty band', 'paths', 'empirical distribution across all 128 rollouts')}
+      </div>`;
+  }
+
   // Gradient trees (both Gen 4 horizon specialists and Live Worker ensembles)
   const days = historyDays(t);
   return `
     <div class="grid grid-3">
       ${tile(t.parameters ? 'Parameters' : 'Horizon sets', t.parameters ? formatCompact(t.parameters) : `${formatInt(t.sets || 1)} sets`, t.splits ? `${formatCompact(t.splits)} splits, ${formatCompact(t.leaves)} leaves` : `${formatInt(t.params?.numLeaves || 511)} leaves/tree · lr ${t.params?.learningRate ?? 0.03}`)}
       ${tile('Training examples', formatCompact(t.examples), `${formatInt(t.items)} items${days ? `, ${formatInt(days)} days` : ''}`)}
-      ${tile(t.decisionsPerForecast ? 'Decisions per forecast' : 'Held-out scored', t.decisionsPerForecast ? formatCompact(t.decisionsPerForecast) : formatCompact(t.testExamples), t.trees ? `${formatInt(t.trees)} trees × ${formatInt(t.lookaheads)} look-aheads × 2 sides` : 'strict no-lookahead 28-day holdout')}
+      ${tile(t.decisionsPerForecast ? 'Decisions per forecast' : (t.testExamples ? 'Held-out scored' : 'Leaves'), t.decisionsPerForecast ? formatCompact(t.decisionsPerForecast) : (t.testExamples ? formatCompact(t.testExamples) : formatInt(t.params?.numLeaves || 63)), t.trees ? `${formatInt(t.trees)} trees × ${formatInt(t.lookaheads)} look-aheads × 2 sides` : (t.testExamples ? 'strict no-lookahead 28-day holdout' : 'per tree in ensemble'))}
       ${tile('Inputs', formatInt(t.inputs), 'price, book, flow, calendar, mayor')}
-      ${tile(t.deepest ? 'Deepest path' : 'Look-aheads', t.deepest ? formatInt(t.deepest) : formatInt(t.lookaheads), t.deepest ? `splits, ${t.meanDepth} on average` : '2h to 30 days (720h)')}
-      ${tile(t.bytes ? 'Model file' : 'Train time', t.bytes ? formatBytes(t.bytes) : (t.trainSeconds ? duration(t.trainSeconds) : '–'), t.bytes ? 'run by the worker' : 'CPU multi-threaded')}
+      ${tile(t.deepest ? 'Deepest path' : 'Look-aheads', t.deepest ? formatInt(t.deepest) : formatInt(t.lookaheads), t.deepest ? `splits, ${t.meanDepth} on average` : (t.lookaheads >= 30 ? '2h to 30 days (720h)' : '2h to 14 days (336h)'))}
+      ${tile(t.bytes ? 'Model file' : (t.trainSeconds ? 'Train time' : 'Band'), t.bytes ? formatBytes(t.bytes) : (t.trainSeconds ? duration(t.trainSeconds) : esc(t.band || 'trees')), t.bytes ? 'run by the worker' : (t.trainSeconds ? 'CPU multi-threaded' : 'uncertainty estimation'))}
     </div>`;
 }
 
@@ -819,13 +854,15 @@ function trainingTable(models) {
     if (t.kind === 'neural') return `${t.layers}L×${t.width} (${t.seeds}s)`;
     if (t.kind === 'vector') return `${t.inputs}D ${t.metric || 'L2'} k=${t.k}`;
     if (t.kind === 'odds') return `${t.sets}× binary`;
+    if (t.kind === 'sim') return `2-clock · ${t.paths || 128} paths`;
     if (t.trees) return `${formatInt(t.trees)} trees${t.sets > 1 ? ` (${t.sets}s)` : ''}`;
     if (t.sets > 1) return `${t.sets}× ${t.params?.numLeaves || 511}L`;
+    if (t.params?.numLeaves) return `${t.params.numLeaves}L trees`;
     return '–';
   };
   const rows = [
     ['Type', (m) => typeBadge(m.type)],
-    ['Status', (m) => (m.isDefault ? '<span class="chip chip-accent">default</span>' : m.status === 'live' ? '<span class="chip chip-live">live</span>' : '<span class="chip chip-lab">lab</span>')],
+    ['Status', (m) => (m.isDefault ? '<span class="chip chip-accent">default</span>' : m.status === 'live' ? '<span class="chip chip-live">live</span>' : m.status === 'past' ? '<span class="chip chip-past">past</span>' : '<span class="chip chip-lab">lab</span>')],
     ['Items', (m) => (m.training?.items ? formatInt(m.training.items) : '–'), null, (m) => m.training?.items],
     ['Examples', (m) => (m.training?.examples ? formatCompact(m.training.examples) : '–'), null, (m) => m.training?.examples],
     ['History', (m) => (m.training?.from && m.training?.to ? `${esc(shortDay(m.training.from))} – ${esc(shortDay(m.training.to))}` : '–')],

@@ -148,8 +148,10 @@ export function itemLabel(id) {
  * strings are trusted-ish, but nothing here is worth an injection bug. */
 /** How a page shows a model id (docs/CONTRACTS.md, "Models"): `faunus-2.1` → "Faunus 2.1", and a
  * whole version without its ".0" – `faunus-3.0` → "Faunus 3" (Lucas, 2026-10-08). */
+const DISPLAY_ID = { 'silvanus-2.0': 'faunus-1.0', 'silvanus-2.1': 'faunus-1.1', 'silvanus-2.2': 'faunus-1.2' };
 export function modelName(id) {
-  return String(id ?? '')
+  const s = DISPLAY_ID[id] ?? String(id ?? '');
+  return s
     .replace(/^([a-z])([a-z]*)-(?=\d)/, (_, a, b) => a.toUpperCase() + b + ' ')
     .replace(/ (\d+)\.0$/, ' $1');
 }
