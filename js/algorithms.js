@@ -10,7 +10,7 @@ const body = document.getElementById('algorithms-body');
 const PICK_KEY = 'lucrum.algorithms.picked';
 let chart = null;
 let payload = null;
-const view = { picked: [], numbersId: null };
+const view = { picked: [], numbersId: null, scale: 'log' };
 
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -25,11 +25,12 @@ function seriesStyle(ids) {
   return out;
 }
 
-const day = (ts) => (ts ? new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '–');
-const shortDay = (ts) => (ts ? new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '–');
+const day = (ts) => (ts ? new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '–');
+const shortDay = (ts) => (ts ? new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '–');
 const pct = (v) => (v === null || v === undefined ? '–' : formatPctSigned(v, 1));
 const pct2 = (v) => (v === null || v === undefined ? '–' : formatPctSigned(v, 2));
 const hrs = (v) => (v === null || v === undefined ? '–' : `${v.toFixed(1)}h`);
+const defaultTag = (a) => (a.isDefault && a.name.toLowerCase() !== 'default');
 
 const bestText = (vals, fmt, { lower = false, positive = false } = {}) => {
   const ok = vals.filter((v) => Number.isFinite(v));
@@ -58,7 +59,7 @@ function pickerHtml(algs) {
     <div class="model-picker" role="group" aria-label="Algorithms to compare">
       <span class="label">Compare</span>
       <div class="tabs">${algs.map((a) => `
-        <button class="tab" type="button" data-pick="${esc(a.id)}" aria-pressed="${view.picked.includes(a.id)}">${esc(a.name)}${a.isDefault ? ' <span class="dimmer">·&nbsp;default</span>' : ''}</button>`).join('')}
+        <button class="tab" type="button" data-pick="${esc(a.id)}" aria-pressed="${view.picked.includes(a.id)}">${esc(a.name)}${defaultTag(a) ? ' <span class="dimmer">·&nbsp;default</span>' : ''}</button>`).join('')}
       </div>
     </div>`;
 }
@@ -73,22 +74,25 @@ function benchmarkHtml(d) {
   const bRet = bestText(order.map((a) => a.benchmark.returnPct), pct, { positive: true });
   const bDay = bestText(order.map((a) => a.benchmark.dailyPct), pct2, { positive: true });
   const bReal = bestText(order.map((a) => a.benchmark.realised), formatCoins, { positive: true });
+  const bEnd = bestText(order.map((a) => a.benchmark.endWorth), formatCoins, { positive: true });
   const bWin = bestText(order.map((a) => a.benchmark.winRate), (v) => formatPct(v, 0));
   const bDD = bestText(order.map((a) => a.benchmark.maxDrawdown), (v) => formatPct(v, 1), { lower: true });
+  const bHold = bestText(order.map((a) => a.benchmark.avgHoldHours), hrs, { lower: true });
+  const bFill = bestText(order.map((a) => a.benchmark.avgFillHours), hrs, { lower: true });
 
   const rows = order.map((a) => {
     const r = a.benchmark;
     return `<tr>
-      <td class="key"><span class="swatch" style="--c:${style[a.id].color}"></span>${esc(a.name)}${a.isDefault ? ' <span class="chip chip-accent">default</span>' : ''}</td>
+      <td class="key"><span class="swatch" style="--c:${style[a.id].color}"></span>${esc(a.name)}${defaultTag(a) ? ' <span class="chip chip-accent">default</span>' : ''}</td>
       <td class="num ${signClass(r.returnPct)}${pct(r.returnPct) === bRet ? ' best' : ''}" data-label="Return">${pct(r.returnPct)}</td>
       <td class="num ${signClass(r.dailyPct)}${pct2(r.dailyPct) === bDay ? ' best' : ''}" data-label="Daily">${pct2(r.dailyPct)}/d</td>
       <td class="num ${signClass(r.realised)}${formatCoins(r.realised) === bReal ? ' best' : ''}" data-label="Realised">${formatCoins(r.realised)}</td>
-      <td class="num" data-label="End worth">${formatCoins(r.endWorth)}</td>
+      <td class="num${formatCoins(r.endWorth) === bEnd ? ' best' : ''}" data-label="End worth">${formatCoins(r.endWorth)}</td>
       <td class="num" data-label="Trades">${formatInt(r.trades)}</td>
       <td class="num${r.winRate !== null && formatPct(r.winRate, 0) === bWin ? ' best' : ''}" data-label="Win rate">${r.winRate === null ? '–' : formatPct(r.winRate, 0)}</td>
       <td class="num${formatPct(r.maxDrawdown, 1) === bDD ? ' best' : ''}" data-label="Max DD">${formatPct(r.maxDrawdown, 1)}</td>
-      <td class="num dim" data-label="Avg hold">${hrs(r.avgHoldHours)}</td>
-      <td class="num dim" data-label="Avg fill">${hrs(r.avgFillHours)}</td>
+      <td class="num dim${hrs(r.avgHoldHours) === bHold ? ' best' : ''}" data-label="Avg hold">${hrs(r.avgHoldHours)}</td>
+      <td class="num dim${hrs(r.avgFillHours) === bFill ? ' best' : ''}" data-label="Avg fill">${hrs(r.avgFillHours)}</td>
       <td class="num"><a href="../replay/?alg=${encodeURIComponent(a.id)}">Replay</a></td>
     </tr>`;
   }).join('');
@@ -104,19 +108,24 @@ function benchmarkHtml(d) {
       <tbody>${rows}</tbody>
     </table></div></div>
     <p class="dimmer table-note">Blue: best in column (${esc(shortDay(Date.parse(b.from)))} – ${esc(shortDay(Date.parse(b.to)))}, ${formatCoins(b.capital)} start, ${esc(modelName(b.model))}).</p>
-    <h3 class="sub-heading">Equity curve (${formatCoins(b.capital)} start)</h3>
+    <div class="toolbar" style="margin-top:16px;margin-bottom:8px;justify-content:space-between;align-items:center">
+      <h3 class="sub-heading" style="margin:0">Equity curve (${formatCoins(b.capital)} start)</h3>
+      <div class="tabs" role="group" aria-label="Chart Y-axis scale">
+        <button class="tab" type="button" data-scale="log" aria-pressed="${view.scale === 'log'}">Log</button>
+        <button class="tab" type="button" data-scale="linear" aria-pressed="${view.scale === 'linear'}">Linear</button>
+      </div>
+    </div>
     <div class="chart-wrap" style="height:300px"><canvas id="alg-chart"></canvas></div>`;
 }
 
 function card(a) {
-  const r = a.benchmark;
   return `
     <div class="card model-card${a.isDefault ? ' is-default' : ''}">
       <div class="model-card-head">
         <h2>${esc(a.name)}</h2>
-        ${a.isDefault ? '<span class="chip chip-accent">Default</span>' : `<a class="chip" href="../replay/?alg=${encodeURIComponent(a.id)}">Try in Replay</a>`}
+        <a class="chip${a.isDefault ? ' chip-accent' : ''}" href="../replay/?alg=${encodeURIComponent(a.id)}">Try in Replay</a>
       </div>
-      <p class="dimmer model-meta">Released ${esc(day(Date.parse(a.released)))}${r ? ` · ${pct(r.returnPct)} (${pct2(r.dailyPct)}/d) · ${formatInt(r.trades)} trades` : ''}</p>
+      <p class="dimmer model-meta">Released ${esc(day(Date.parse(a.released)))}</p>
       <p class="model-summary">${esc(a.summary)}</p>
       <dl class="model-notes">
         <dt>Better at</dt><dd>${esc(a.strengths)}</dd>
@@ -148,7 +157,7 @@ function numbersCardHtml(d) {
   return `
     <div class="toolbar">
       <div class="tabs" role="group" aria-label="Algorithm numbers">${algs.map((a) => `
-        <button class="tab" type="button" data-num="${esc(a.id)}" aria-pressed="${a.id === active.id}">${esc(a.name)}${a.isDefault ? ' <span class="dimmer">·&nbsp;default</span>' : ''}</button>`).join('')}
+        <button class="tab" type="button" data-num="${esc(a.id)}" aria-pressed="${a.id === active.id}">${esc(a.name)}${defaultTag(a) ? ' <span class="dimmer">·&nbsp;default</span>' : ''}</button>`).join('')}
       </div>
     </div>
     ${numbers(active)}`;
@@ -170,7 +179,8 @@ function drawChart(d) {
   if (!el || !window.Chart || !picked.length) return;
   const style = seriesStyle(d.algorithms.map((a) => a.id));
   const baseCurve = picked[0].benchmark.curve;
-  const labels = baseCurve.map((pt) => new Date(pt.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
+  const labels = baseCurve.map((pt) => new Date(pt.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }));
+  const isLog = view.scale === 'log';
   chart = new window.Chart(el, {
     type: 'line',
     data: {
@@ -198,7 +208,12 @@ function drawChart(d) {
       },
       scales: {
         x: { ticks: { color: cssVar('--text-3'), autoSkip: true, maxTicksLimit: 10, maxRotation: 0 }, grid: { color: cssVar('--line') } },
-        y: { title: { display: true, text: 'Portfolio worth (M coins)', color: cssVar('--text-3') }, ticks: { color: cssVar('--text-3') }, grid: { color: cssVar('--line') } },
+        y: {
+          type: isLog ? 'logarithmic' : 'linear',
+          title: { display: true, text: `Portfolio worth (M coins${isLog ? ', log' : ''})`, color: cssVar('--text-3') },
+          ticks: { color: cssVar('--text-3'), callback: (v) => (v >= 1000 ? `${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}B` : `${v}M`) },
+          grid: { color: cssVar('--line') },
+        },
       },
     },
   });
@@ -241,6 +256,12 @@ body.addEventListener('click', (e) => {
     const id = pick.dataset.pick;
     view.picked = view.picked.includes(id) ? view.picked.filter((x) => x !== id) : payload.algorithms.map((a) => a.id).filter((x) => x === id || view.picked.includes(x));
     savePicked();
+    render(payload);
+    return;
+  }
+  const sc = e.target.closest('[data-scale]');
+  if (sc) {
+    view.scale = sc.dataset.scale === 'linear' ? 'linear' : 'log';
     render(payload);
     return;
   }

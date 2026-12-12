@@ -494,7 +494,7 @@ function oneMonthHtml(d) {
       ? (d.sep8?.note || 'Sep 8 – Oct 7 29-day holdout across 1,820 items (11.5M forecasts, strict no-lookahead).')
       : mode === 'oct1'
         ? 'Oct 1 – Oct 29 28-day retrospective comparison across 45 stratified items (36.4k forecasts). Faunus 3.1 final weights were trained through Dec 6; see 14-Day Live for strict out-of-sample live scoring.'
-        : 'All benchmarked models across their 28–29 day holdout windows (Nov 8 for Gen 4 vs Faunus 3.1, Sep 8 for Gen 2/3 & past models, Oct 1 for Gen 1 & Saturn 1). Blue highlights the best score within each shared window.';
+        : 'All benchmarked models across their 28–29 day holdout windows (Nov 8 for Gen 4 vs Faunus 3.1, Sep 8 for Gen 2/3, Saturn 1 & past models, Oct 1 for Gen 1). Blue highlights the best score within each shared window.';
 
   const showWinCol = mode === 'all';
   const showTrainCol = mode !== 'oct1';
