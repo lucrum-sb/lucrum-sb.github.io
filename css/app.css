@@ -1090,3 +1090,51 @@ table.ledger .row-note { display: block; font-size: 0.7rem; margin-top: 0.1rem; 
   .fx-grid { grid-template-columns: 1fr; }
   .plan-kpis { gap: 0.9rem; }
 }
+
+/* Plan mode bar, saved plan & live thesis-flip status (BRAND.md tokens only) */
+.plan-mode-note { font-size: 0.82rem; margin: -0.35rem 0 0.9rem; max-width: 96ch; }
+.plan-banner {
+  display: flex; justify-content: space-between; align-items: center; gap: 0.8rem;
+  flex-wrap: wrap; margin-bottom: 1rem; font-size: 0.82rem;
+}
+.sub-heading {
+  font-family: var(--mono); font-size: 0.72rem; text-transform: uppercase;
+  letter-spacing: 0.08em; color: var(--text-3); margin: 0 0 0.45rem;
+}
+.pick-actions { display: inline-flex; gap: 0.35rem; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.link-btn {
+  background: none; border: none; padding: 0; color: var(--accent); cursor: pointer;
+  font: inherit; text-decoration: underline; margin-left: 0.25rem;
+}
+.thesis-badge {
+  display: inline-block; font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.05em;
+  text-transform: uppercase; padding: 0.12rem 0.4rem; border-radius: var(--radius-sm);
+  border: 1px solid var(--line); color: var(--text-2);
+}
+.thesis-badge.ok { color: var(--gain); border-color: color-mix(in srgb, var(--gain) 40%, var(--line)); }
+.thesis-badge.pos { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.thesis-badge.warn { color: var(--sell); border-color: color-mix(in srgb, var(--sell) 45%, var(--line)); }
+.thesis-badge.high { color: var(--loss); border-color: color-mix(in srgb, var(--loss) 50%, var(--line)); }
+.thesis-badge.dim { color: var(--text-3); }
+tr.row-alert { background: color-mix(in srgb, var(--loss) 6%, transparent); }
+
+/* Order book microstructure card on web/item/ */
+.micro-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: 1rem 1.4rem;
+}
+.micro-bar {
+  display: flex; height: 6px; border-radius: 3px; overflow: hidden;
+  background: var(--surface-2); border: 1px solid var(--line); margin: 0.4rem 0 0.25rem;
+}
+.micro-bar-bid { background: var(--buy); }
+.micro-bar-ask { background: var(--sell); }
+.micro-wall-warn { margin: 0 0 0.85rem; }
+.micro-details { margin-top: 0.9rem; border-top: 1px solid var(--line); padding-top: 0.7rem; }
+.micro-details summary {
+  cursor: pointer; font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text-3); width: max-content;
+  transition: color var(--transition);
+}
+.micro-details summary:hover { color: var(--text); }
+.book-ladder td, .book-ladder th { padding-top: 0.35rem; padding-bottom: 0.35rem; }
+

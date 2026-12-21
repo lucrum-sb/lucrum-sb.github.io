@@ -5,7 +5,8 @@
 // as query parameters, which does all the arithmetic.
 
 const KEY = 'lucrum-player';
-const DEFAULTS = { capital: 0, flipper: 0, active: 30 };
+const MODES = ['active', 'directional', 'away'];
+const DEFAULTS = { capital: 0, flipper: 0, active: 30, mode: 'active' };
 const listeners = new Set();
 
 export function getSettings() {
@@ -15,6 +16,7 @@ export function getSettings() {
       capital: Number.isFinite(raw.capital) && raw.capital > 0 ? raw.capital : DEFAULTS.capital,
       flipper: [0, 1, 2].includes(raw.flipper) ? raw.flipper : DEFAULTS.flipper,
       active: Number.isFinite(raw.active) && raw.active > 0 ? raw.active : DEFAULTS.active,
+      mode: MODES.includes(raw.mode) ? raw.mode : DEFAULTS.mode,
     };
   } catch (err) {
     return { ...DEFAULTS };

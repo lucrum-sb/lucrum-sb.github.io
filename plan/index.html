@@ -55,13 +55,24 @@
         <div>
           <h1>Plan</h1>
           <p class="sub">
-            Which orders to place now: current signals packed into your slots, capital and time by expected profit an hour, at most a third of capital per trade.
+            Which orders to place now: live signals packed into your slots, capital and time with the promoted 2026-12-09 trading rules and live thesis-flip checks on held picks.
           </p>
+        </div>
+        <div class="tab-group">
+          <span class="label">Trading mode</span>
+          <div class="tabs" id="mode-tabs" role="group" aria-label="Plan trading mode">
+            <button class="tab" data-mode="active" type="button" aria-pressed="true">Active</button>
+            <button class="tab" data-mode="directional" type="button" aria-pressed="false">Pure directional</button>
+            <button class="tab" data-mode="away" type="button" aria-pressed="false">Away</button>
+          </div>
         </div>
       </div>
 
+      <p class="dim plan-mode-note" id="mode-summary"></p>
+
       <div id="settings-bar"></div>
 
+      <div id="saved-plan-slot"></div>
       <div id="plan-slot"><p class="empty-state">Enter your capital above to build a plan.</p></div>
     </main>
 

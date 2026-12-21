@@ -24,6 +24,7 @@ const titleEl = document.getElementById('item-title');
 const idEl = document.getElementById('item-id');
 const quoteStrip = document.getElementById('quote-strip');
 const chartCard = document.getElementById('chart-card');
+const microstructureBody = document.getElementById('microstructure-body');
 const modelBody = document.getElementById('model-body');
 const eventsBody = document.getElementById('events-body');
 const signalsSlot = document.getElementById('item-signals');
@@ -1011,11 +1012,158 @@ window.LucrumTheme.onChange(() => { if (lastPayload) buildChart(lastPayload); })
 // swaps nowTicker for a fresh one) cannot leave the old interval running past pagehide.
 window.addEventListener('pagehide', () => { if (nowTicker) clearInterval(nowTicker); });
 
+/* --- Order book microstructure (GET /item/:id) ---------------------------------------------------
+   Top-10 imbalance, whale wall concentration warning, and 10M-coin instant slippage – all 24
+   features computed by worker/src/quant/bookFeatures.js (parity with tools/cofl/book_features.py). */
+
+function fmtBps(bps) {
+  if (bps === null || bps === undefined || Number.isNaN(bps)) return '–';
+  return `${bps.toFixed(1)} bps (${(bps / 100).toFixed(2)}%)`;
+}
+
+function fmtSignedRatio(v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return '–';
+  const s = (v * 100).toFixed(1);
+  if (Number(s) === 0) return '0.0%';
+  return `${v > 0 ? '+' : ''}${s}%`;
+}
+
+function fmtNum(v, dp = 2) {
+  if (v === null || v === undefined || Number.isNaN(v)) return '–';
+  return v.toFixed(dp);
+}
+
+function renderMicrostructure(body) {
+  if (!microstructureBody) return;
+  const f = body?.bookFeatures || {};
+  const m = body?.microstructure || {};
+  const book = body?.book || { bids: [], asks: [] };
+
+  if (!m.hasBook || f.has_book !== 1) {
+    microstructureBody.innerHTML = '<p class="dim" style="margin:0">No live top-10 order book snapshot is available for this item yet.</p>';
+    return;
+  }
+
+  const imbL10 = Number.isFinite(f.imb_l10) ? f.imb_l10 : 0;
+  const bidShare = Math.max(0, Math.min(100, Math.round(((imbL10 + 1) / 2) * 100)));
+  const askShare = 100 - bidShare;
+  const imbClass = imbL10 > 0.05 ? 'buy-c' : imbL10 < -0.05 ? 'sell-c' : '';
+
+  let wallBanner = '';
+  if (m.whaleWallLevel === 'high' || m.whaleWallLevel === 'elevated') {
+    const askTxt = f.ask_wall_ratio != null ? `${formatPct(f.ask_wall_ratio, 0)} on asks` : '';
+    const bidTxt = f.bid_wall_ratio != null ? `${formatPct(f.bid_wall_ratio, 0)} on bids` : '';
+    const sideDesc = m.whaleWallSide === 'both'
+      ? `both sides (${bidTxt}, ${askTxt})`
+      : m.whaleWallSide === 'ask'
+        ? `sell offers (${askTxt} on a single level – heavy resting supply may cap upside)`
+        : `buy orders (${bidTxt} on a single level – large resting demand supporting bid)`;
+    const label = m.whaleWallLevel === 'high' ? 'High whale-wall concentration' : 'Elevated whale-wall concentration';
+    wallBanner = `<p class="caveat micro-wall-warn">${esc(label)}: ${esc(sideDesc)}.</p>`;
+  }
+
+  const buyImpactText = m.thinBuy10m
+    ? 'Thin book (<25% fillable)'
+    : fmtBps(f.impact_buy_10m_bps);
+  const sellImpactText = m.thinSell10m
+    ? 'Thin book (<25% fillable)'
+    : fmtBps(f.impact_sell_10m_bps);
+
+  const extraFields = [
+    ['Mid price', formatCoins(f.mid_price)],
+    ['Spread', fmtBps(f.spread_bps)],
+    ['Microprice skew', fmtSignedRatio(f.microprice_skew)],
+    ['Imbalance L1 / L3 / L5', `${fmtSignedRatio(f.imb_l1)} / ${fmtSignedRatio(f.imb_l3)} / ${fmtSignedRatio(f.imb_l5)}`],
+    ['Weighted L10 imbalance', fmtSignedRatio(f.imb_w10)],
+    ['Order-count imbalance', fmtSignedRatio(f.imb_orders_l10)],
+    ['Depth imbalance (1% / 5%)', `${fmtSignedRatio(f.depth_imb_1pct)} / ${fmtSignedRatio(f.depth_imb_5pct)}`],
+    ['Log depth 1% (bid / ask)', `${fmtNum(f.log_bid_d1)} / ${fmtNum(f.log_ask_d1)}`],
+    ['Log depth 5% (bid / ask)', `${fmtNum(f.log_bid_d5)} / ${fmtNum(f.log_ask_d5)}`],
+    ['L1–L2 gap (bid / ask)', `${fmtBps(f.bid_gap_l1_l2_bps)} / ${fmtBps(f.ask_gap_l1_l2_bps)}`],
+    ['Book slope (bid / ask)', `${fmtBps(f.bid_slope_bps)} / ${fmtBps(f.ask_slope_bps)}`],
+    ['Snapshot time', formatLocalTime(body.lastUpdated)],
+  ].map(([l, v]) => `<div><span class="label">${esc(l)}</span><span class="value num">${esc(v)}</span></div>`).join('');
+
+  const ladderRows = Array.from({ length: Math.max(book.bids.length, book.asks.length) }, (_, i) => {
+    const b = book.bids[i];
+    const a = book.asks[i];
+    return `
+      <tr>
+        <td class="num dim">${i + 1}</td>
+        <td class="num buy-c">${b ? formatCoins(b[0]) : '–'}</td>
+        <td class="num">${b ? formatInt(b[1]) : '–'}</td>
+        <td class="num dim">${b ? formatInt(b[2]) : '–'}</td>
+        <td class="num sell-c">${a ? formatCoins(a[0]) : '–'}</td>
+        <td class="num">${a ? formatInt(a[1]) : '–'}</td>
+        <td class="num dim">${a ? formatInt(a[2]) : '–'}</td>
+      </tr>`;
+  }).join('');
+
+  microstructureBody.innerHTML = `
+    ${wallBanner}
+    <div class="micro-grid">
+      <div class="stat">
+        <span class="label">Top-10 imbalance</span>
+        <span class="value lg num ${imbClass}">${esc(fmtSignedRatio(f.imb_l10))}</span>
+        <div class="micro-bar" aria-label="Bid share ${bidShare}% vs ask share ${askShare}%">
+          <div class="micro-bar-bid" style="width:${bidShare}%"></div>
+          <div class="micro-bar-ask" style="width:${askShare}%"></div>
+        </div>
+        <p class="note">weighted ${esc(fmtSignedRatio(f.imb_w10))} · L1 ${esc(fmtSignedRatio(f.imb_l1))} · microprice ${esc(fmtSignedRatio(f.microprice_skew))}</p>
+      </div>
+      <div class="stat">
+        <span class="label">Whale wall ratio</span>
+        <span class="value lg num ${m.whaleWallLevel === 'high' ? 'neg' : m.whaleWallLevel === 'elevated' ? 'sell-c' : ''}">${esc(m.whaleWallRatio != null ? formatPct(m.whaleWallRatio, 0) : '–')}</span>
+        <p class="note">bid max ${esc(formatPct(f.bid_wall_ratio, 0))} · ask max ${esc(formatPct(f.ask_wall_ratio, 0))}</p>
+      </div>
+      <div class="stat">
+        <span class="label">10M instant buy slippage</span>
+        <span class="value num ${m.thinBuy10m ? 'dim' : 'sell-c'}">${esc(buyImpactText)}</span>
+        <p class="note">walking top-10 sell offers</p>
+      </div>
+      <div class="stat">
+        <span class="label">10M instant sell slippage</span>
+        <span class="value num ${m.thinSell10m ? 'dim' : 'buy-c'}">${esc(sellImpactText)}</span>
+        <p class="note">walking top-10 buy orders</p>
+      </div>
+    </div>
+    <details class="micro-details">
+      <summary>All 24 features &amp; top-10 book ladder</summary>
+      <div class="detail-grid" style="margin-top:0.75rem">${extraFields}</div>
+      ${ladderRows ? `
+        <div class="table-wrap" style="margin-top:0.85rem"><div class="table-scroll">
+          <table class="ledger book-ladder">
+            <thead><tr>
+              <th class="num">#</th>
+              <th class="num">Bid price</th><th class="num">Bid qty</th><th class="num">Orders</th>
+              <th class="num">Ask price</th><th class="num">Ask qty</th><th class="num">Orders</th>
+            </tr></thead>
+            <tbody>${ladderRows}</tbody>
+          </table>
+        </div></div>` : ''}
+    </details>`;
+}
+
+async function loadItemMicrostructure() {
+  if (!itemId || !microstructureBody) return;
+  try {
+    const { status, body } = await callWorker(`/item/${encodeURIComponent(itemId)}`);
+    if (status !== 200) {
+      microstructureBody.innerHTML = `<p class="dim" style="margin:0">${esc(failureText(classifyFailure(null, body) || 'unknown', { item: itemId }))}</p>`;
+      return;
+    }
+    renderMicrostructure(body);
+  } catch (err) {
+    microstructureBody.innerHTML = `<p class="dim" style="margin:0">${esc(failureText(err instanceof WorkerUnreachableError ? 'unreachable' : 'unknown'))}</p>`;
+  }
+}
+
 setRangePressed();
 wireBacktest();
 refreshBacktestButtonLabel(); // the static HTML label names 1d/24h; correct it to the default range
 loadChart();
 renderItemSignals();
+loadItemMicrostructure();
 loadSnapshot().then(renderQuote).catch(() => {
   quoteStrip.innerHTML = `<p class="dim" style="grid-column:1/-1;margin:0">${esc(failureText('unreachable'))}</p>`;
 });
