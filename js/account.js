@@ -11,8 +11,10 @@
 import { WORKER_ORIGIN, callWorker, clearToken, WorkerUnreachableError } from './api.js';
 import { renderErrorState, classifyFailure, failureText } from './errors.js';
 import { renderProfile } from './portfolio-render.js';
-import { esc, itemLabel, formatCoins, formatInt } from './format.js';
-import './shell.js';
+import {
+  esc, itemLabel, formatCoins, formatCompact, formatInt, formatLocalShort, formatAge, signClass,
+} from './format.js';
+import { itemHref } from './shell.js';
 
 const STORAGE_KEY = 'lucrum-account-uuid';
 
@@ -21,8 +23,249 @@ const signoutSlot = document.getElementById('signout-slot');
 const signinBtn = document.getElementById('signin-btn');
 const signinError = document.getElementById('signin-error');
 const privacySlot = document.getElementById('privacy-slot');
+const tradesPnlSlot = document.getElementById('trades-pnl-slot');
 const profileSlot = document.getElementById('profile-slot');
 const tradeSlot = document.getElementById('trade-slot');
+
+let liveClockTimer = null;
+let tradesState = {
+  pnl: null,
+  trades: [],
+  total: 0,
+  nextCursor: null,
+  filterItem: '',
+  filterPlan: 'any',
+  showVoided: false,
+};
+
+function startLiveClock() {
+  if (liveClockTimer) clearInterval(liveClockTimer);
+  liveClockTimer = setInterval(() => {
+    const now = Date.now();
+    document.querySelectorAll('[data-live-ts]').forEach((el) => {
+      const ts = Number(el.dataset.liveTs);
+      if (ts > 0) el.textContent = formatAge(ts, now);
+    });
+  }, 5_000);
+}
+
+function uuidV4() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `web-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+}
+
+async function loadTradesAndPnl({ append = false } = {}) {
+  if (!tradesPnlSlot) return;
+  const tz = -new Date().getTimezoneOffset();
+  const qs = new URLSearchParams({ limit: '50', plan: tradesState.filterPlan });
+  if (tradesState.filterItem) qs.set('item', tradesState.filterItem.trim().toUpperCase().replace(/[\s-]+/g, '_'));
+  if (tradesState.showVoided) qs.set('voided', '1');
+  if (append && tradesState.nextCursor) qs.set('cursor', tradesState.nextCursor);
+
+  try {
+    const [pnlRes, tradesRes] = await Promise.all([
+      append && tradesState.pnl ? Promise.resolve({ status: 200, body: tradesState.pnl }) : callWorker(`/me/pnl?tz=${tz}&days=30`),
+      callWorker(`/me/trades?${qs.toString()}`),
+    ]);
+    if (pnlRes.status === 200) tradesState.pnl = pnlRes.body;
+    if (tradesRes.status === 200 && tradesRes.body) {
+      tradesState.total = tradesRes.body.total ?? 0;
+      tradesState.nextCursor = tradesRes.body.nextCursor ?? null;
+      tradesState.trades = append
+        ? [...tradesState.trades, ...(tradesRes.body.trades || [])]
+        : (tradesRes.body.trades || []);
+    }
+    renderTradesAndPnl();
+  } catch (err) {
+    // Non-fatal: portfolio section continues to work independently.
+  }
+}
+
+function renderTradesAndPnl() {
+  if (!tradesPnlSlot) return;
+  const pnl = tradesState.pnl;
+  if (!pnl && tradesState.trades.length === 0) {
+    tradesPnlSlot.innerHTML = '';
+    return;
+  }
+
+  const realToday = pnl?.realised?.today ?? 0;
+  const realTotal = pnl?.realised?.total ?? 0;
+  const taxTotal = pnl?.taxPaid?.total ?? 0;
+  const locked = pnl?.orders?.buyCoinsLocked ?? 0;
+  const openOrders = pnl?.orders?.open ?? 0;
+
+  const tradeRows = tradesState.trades.map((t) => {
+    const totalCoins = (t.qty != null && t.price != null) ? t.qty * t.price : null;
+    const canUndo = (t.source === 'manual' || t.source === 'web') && t.status !== 'voided' && t.kind !== 'void';
+    return `
+      <tr class="${t.status === 'voided' ? 'dimmer' : ''}">
+        <td class="num">
+          <span>${esc(formatLocalShort(t.at))}</span>
+          <span class="why-line" data-live-ts="${t.at}">${esc(formatAge(t.at))}</span>
+        </td>
+        <td class="key">
+          ${t.item ? `<a href="${itemHref(t.item)}">${esc(t.itemName || itemLabel(t.item))}</a>` : esc(t.itemName || '–')}
+          <span class="why-line">
+            ${t.inPlan ? '<span class="type-badge">plan</span> ' : ''}
+            ${t.status !== 'ok' ? `<span class="thesis-badge warn">${esc(t.status)}</span>` : ''}
+          </span>
+        </td>
+        <td>${esc(t.side ? `${t.side} ` : '')}${esc(t.kind.replace(/_/g, ' '))}</td>
+        <td class="num">${t.qty != null ? formatInt(t.qty) : '–'}</td>
+        <td class="num">${t.price != null ? formatCoins(t.price) : '–'}</td>
+        <td class="num">${totalCoins != null ? formatCompact(totalCoins) : '–'}</td>
+        <td class="num ${signClass(t.realisedPnl)}">${t.realisedPnl != null ? `${t.realisedPnl > 0 ? '+' : ''}${formatCompact(t.realisedPnl)}` : '–'}</td>
+        <td class="num">
+          <span class="dim">${esc(t.source)}</span>
+          ${canUndo ? ` <button class="link-btn" data-void-trade="${esc(t.id)}" type="button">Undo</button>` : ''}
+        </td>
+      </tr>`;
+  }).join('');
+
+  const byItemRows = (pnl?.byItem || []).slice(0, 12).map((it) => `
+    <tr>
+      <td class="key"><a href="${itemHref(it.item)}">${esc(it.label || itemLabel(it.item))}</a></td>
+      <td class="num ${signClass(it.realised)}">${it.realised > 0 ? '+' : ''}${formatCompact(it.realised)}</td>
+      <td class="num">${formatCompact(it.taxPaid)}</td>
+      <td class="num">${formatInt(it.fills)}</td>
+      <td class="num">${it.openQty > 0 ? `${formatInt(it.openQty)} (${formatCompact(it.openCost)})` : '–'}</td>
+    </tr>`).join('');
+
+  const byDayRows = (pnl?.byDay || []).slice(0, 14).map((d) => `
+    <tr>
+      <td class="num">${esc(d.day)}</td>
+      <td class="num ${signClass(d.realised)}">${d.realised > 0 ? '+' : ''}${formatCompact(d.realised)}</td>
+      <td class="num">${formatCompact(d.taxPaid)}</td>
+      <td class="num">${formatInt(d.fills)}</td>
+    </tr>`).join('');
+
+  tradesPnlSlot.innerHTML = `
+    <section class="card" style="margin-bottom:1.25rem">
+      <div class="plan-head" style="margin-bottom:0.85rem">
+        <div>
+          <h2 style="margin:0">Trades &amp; P&amp;L</h2>
+          <p class="dim" style="margin:0.2rem 0 0;font-size:0.8rem">
+            Append-only trade ledger with FIFO lots and historical mayor tax. Realised figures count confirmed fills only; open lots stay at cost.
+          </p>
+        </div>
+        <button class="btn btn-sm" id="refresh-trades-btn" type="button">Refresh ledger</button>
+      </div>
+
+      <div class="hero-figures" style="margin-bottom:1rem">
+        <div class="stat"><span class="label">Realised today</span><span class="value lg ${signClass(realToday)}">${realToday > 0 ? '+' : ''}${formatCompact(realToday)}</span><p class="note">local day</p></div>
+        <div class="stat"><span class="label">Realised total</span><span class="value lg ${signClass(realTotal)}">${realTotal > 0 ? '+' : ''}${formatCompact(realTotal)}</span><p class="note">FIFO after mayor tax</p></div>
+        <div class="stat"><span class="label">Bazaar tax paid</span><span class="value lg">${formatCompact(taxTotal)}</span><p class="note">today: ${formatCompact(pnl?.taxPaid?.today ?? 0)}</p></div>
+        <div class="stat"><span class="label">Open orders</span><span class="value lg">${formatInt(openOrders)}</span><p class="note">${formatCompact(locked)} locked in buy orders</p></div>
+      </div>
+
+      <div class="ledger-filters">
+        <label class="filter">
+          <span class="label">Filter item</span>
+          <input class="input input-sm" id="trades-item-filter" placeholder="e.g. ENCHANTED_DIAMOND" value="${esc(tradesState.filterItem)}" />
+        </label>
+        <label class="filter">
+          <span class="label">Scope</span>
+          <select class="input input-sm" id="trades-plan-filter">
+            <option value="any"${tradesState.filterPlan === 'any' ? ' selected' : ''}>All trades</option>
+            <option value="yes"${tradesState.filterPlan === 'yes' ? ' selected' : ''}>Plan picks only</option>
+            <option value="no"${tradesState.filterPlan === 'no' ? ' selected' : ''}>Outside plan</option>
+          </select>
+        </label>
+        <label class="filter" style="flex-direction:row;align-items:center;gap:0.4rem;padding-top:1rem">
+          <input type="checkbox" id="trades-voided-filter"${tradesState.showVoided ? ' checked' : ''} />
+          <span class="dim" style="font-size:0.78rem">Show voided</span>
+        </label>
+      </div>
+
+      <h3 class="sub-heading">Recent trade events (${formatInt(tradesState.total)})</h3>
+      ${tradesState.trades.length ? `
+        <div class="table-wrap" style="margin-bottom:0.8rem"><div class="table-scroll">
+          <table class="ledger">
+            <thead><tr>
+              <th class="num">When (local)</th><th>Item</th><th>Event</th><th class="num">Qty</th>
+              <th class="num">Price</th><th class="num">Total</th><th class="num">Realised P&amp;L</th><th class="num">Source</th>
+            </tr></thead>
+            <tbody>${tradeRows}</tbody>
+          </table>
+        </div></div>
+        ${tradesState.nextCursor ? '<button class="btn btn-sm" id="trades-load-more" type="button">Load more</button>' : ''}
+      ` : '<p class="dim" style="font-size:0.82rem;margin:0 0 0.8rem">No trade events recorded yet. Mark fills on the Plan page or link the Fabric mod.</p>'}
+
+      ${(byItemRows || byDayRows) ? `
+        <details class="micro-details">
+          <summary>P&amp;L breakdown by item &amp; day</summary>
+          <div class="ledger-split">
+            ${byItemRows ? `
+              <div>
+                <h4 class="sub-heading" style="margin-top:0.7rem">By item</h4>
+                <div class="table-wrap"><div class="table-scroll">
+                  <table class="ledger">
+                    <thead><tr><th>Item</th><th class="num">Realised</th><th class="num">Tax</th><th class="num">Fills</th><th class="num">Open (cost)</th></tr></thead>
+                    <tbody>${byItemRows}</tbody>
+                  </table>
+                </div></div>
+              </div>` : ''}
+            ${byDayRows ? `
+              <div>
+                <h4 class="sub-heading" style="margin-top:0.7rem">By day (local)</h4>
+                <div class="table-wrap"><div class="table-scroll">
+                  <table class="ledger">
+                    <thead><tr><th class="num">Day</th><th class="num">Realised</th><th class="num">Tax</th><th class="num">Fills</th></tr></thead>
+                    <tbody>${byDayRows}</tbody>
+                  </table>
+                </div></div>
+              </div>` : ''}
+          </div>
+        </details>` : ''}
+    </section>`;
+
+  const refreshBtn = document.getElementById('refresh-trades-btn');
+  if (refreshBtn) refreshBtn.addEventListener('click', () => loadTradesAndPnl({ append: false }));
+  const itemFilter = document.getElementById('trades-item-filter');
+  if (itemFilter) {
+    itemFilter.addEventListener('change', () => {
+      tradesState.filterItem = itemFilter.value;
+      loadTradesAndPnl({ append: false });
+    });
+  }
+  const planFilter = document.getElementById('trades-plan-filter');
+  if (planFilter) {
+    planFilter.addEventListener('change', () => {
+      tradesState.filterPlan = planFilter.value;
+      loadTradesAndPnl({ append: false });
+    });
+  }
+  const voidedFilter = document.getElementById('trades-voided-filter');
+  if (voidedFilter) {
+    voidedFilter.addEventListener('change', () => {
+      tradesState.showVoided = voidedFilter.checked;
+      loadTradesAndPnl({ append: false });
+    });
+  }
+  const moreBtn = document.getElementById('trades-load-more');
+  if (moreBtn) moreBtn.addEventListener('click', () => loadTradesAndPnl({ append: true }));
+
+  tradesPnlSlot.querySelectorAll('[data-void-trade]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const targetId = btn.dataset.voidTrade;
+      if (!targetId) return;
+      btn.disabled = true;
+      await callWorker('/me/events', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          events: [{ id: uuidV4(), kind: 'void', at: Date.now(), source: 'web', voids: targetId }],
+        }),
+      });
+      loadTradesAndPnl({ append: false });
+    });
+  });
+
+  startLiveClock();
+}
 
 /** A signal the viewer chose to track on the signals page (js/signals.js writes it). */
 const DRAFT_KEY = 'lucrum-track-draft';
@@ -151,8 +394,6 @@ if (uuidFromRedirect) {
 }
 
 function renderPrivacyToggle(isPublic, uuid) {
-  // data-base is the relative path back to the site root, so this resolves correctly whether the
-  // site is served from a domain root or from a GitHub Pages project subpath.
   const shareUrl = new URL(`${document.body.dataset.base}p/?uuid=${encodeURIComponent(uuid)}`, window.location.href).href;
   privacySlot.innerHTML = `
     <div class="privacy-toggle">
@@ -201,8 +442,6 @@ async function loadProfile(uuid) {
   profileSlot.innerHTML = '<p class="loading-state">Loading your portfolio…</p>';
   let res;
   try {
-    // credentials: 'include' (baked into callWorker) sends lucrum_session, so the worker
-    // recognises the caller as the owner and returns data even if `public` is false.
     res = await callWorker(`/portfolio/${encodeURIComponent(uuid)}`);
   } catch (err) {
     if (err instanceof WorkerUnreachableError) return renderErrorState(profileSlot, 'unreachable');
@@ -210,10 +449,9 @@ async function loadProfile(uuid) {
   }
   const { status, body } = res;
   if (status === 403 || status === 401) {
-    // Session cookie didn't match this uuid as owner – the stored uuid is stale, or the session
-    // expired. Either way the fix is the same: sign in again.
     profileSlot.innerHTML = '';
     privacySlot.innerHTML = '';
+    if (tradesPnlSlot) tradesPnlSlot.innerHTML = '';
     signinSlot.hidden = false;
     signinError.hidden = false;
     signinError.textContent = 'Could not verify you as this account’s owner. Sign in again.';
@@ -229,6 +467,7 @@ async function loadProfile(uuid) {
   renderPrivacyToggle(body.public, uuid);
   if (!tradeSlot.innerHTML) renderTradeForm(uuid);
   renderProfile(profileSlot, body, { owner: true, onClose: (id, actual) => closePosition(uuid, id, actual) });
+  loadTradesAndPnl({ append: false });
 }
 
 signinBtn.addEventListener('click', async () => {
@@ -262,9 +501,21 @@ document.getElementById('signout-btn').addEventListener('click', async () => {
   window.location.reload();
 });
 
+window.addEventListener('pagehide', () => { if (liveClockTimer) clearInterval(liveClockTimer); });
+
 const uuid = storedUuid();
 if (uuid) {
   loadProfile(uuid);
 } else {
-  signinSlot.hidden = false;
+  // Also attempt GET /me in case the user signed in via cookie on another page.
+  callWorker('/me').then(({ status, body }) => {
+    if (status === 200 && body?.uuid) {
+      storeUuid(body.uuid);
+      loadProfile(body.uuid);
+    } else {
+      signinSlot.hidden = false;
+    }
+  }).catch(() => {
+    signinSlot.hidden = false;
+  });
 }

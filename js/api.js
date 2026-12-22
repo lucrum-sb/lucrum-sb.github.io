@@ -66,6 +66,9 @@ async function send(origin, path, init) {
   } catch (err) {
     throw new WorkerUnreachableError(err);
   }
+  if (res.status === 304 || res.status === 204) {
+    return { status: res.status, body: null };
+  }
   let body;
   try {
     body = await res.json();

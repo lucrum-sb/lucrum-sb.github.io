@@ -1,17 +1,9 @@
-// Watchlist alerts – docs/PLAN.md Phase 9's "notify when a watchlist item crosses a threshold or an
-// event window opens", for the web, while any Lucrum tab is open.
+// Watchlist & live plan alerts – checks browser-stored threshold rules (GET /market & GET /item/:id
+// order-book microstructure), calendar events (GET /calendar), and live thesis-flip / target-hit
+// notifications on held picks (GET /me/plan?etag=...) while any Lucrum tab is open.
 //
-// Rules live in localStorage (a per-viewer convenience: guarded, optional, and never read by the
-// worker). Every minute, if there is at least one rule, the open tab fetches GET /market and
-// GET /calendar and compares the worker's own figures against the viewer's thresholds. Comparing a
-// number to a threshold the viewer typed is not market arithmetic (CLAUDE.md hard rule 2) – every
-// figure checked here was computed by the worker.
-//
-// Delivered as a browser notification when the viewer allowed them, and always as an in-page toast.
-// Each rule fires once per crossing: it re-arms only after the condition has been false again, so
-// a price sitting under its threshold does not notify every minute. Alerts that reach a phone with
-// every tab closed need the worker to send them, which needs a signed-in account – a follow-up for
-// when MC-ID sign-in is live.
+// Zero market arithmetic lives here (CLAUDE.md hard rule 2): every figure checked was computed by
+// the worker. Deduplicated per crossing / pick state so alerts never spam.
 import { callWorker } from './api.js';
 
 const RULES_KEY = 'lucrum-watchlist';
@@ -21,14 +13,19 @@ const CHECK_MS = 60_000;
 /** How far ahead an event alert fires. */
 export const EVENT_LEAD_MS = 10 * 60_000;
 
-/** Figures a rule can watch – all GET /market fields. */
+/** Figures a rule can watch – GET /market fields plus GET /item/:id order-book microstructure. */
 export const FIELDS = {
-  buyOrderPrice: { label: 'Buy order price', unit: 'coins' },
-  sellOfferPrice: { label: 'Sell offer price', unit: 'coins' },
-  riskAdjustedNetPerSlotHour: { label: 'Net / slot-hour', unit: 'coins' },
-  marginPct: { label: 'Margin', unit: 'fraction' },
-  npcMarginPct: { label: 'NPC margin', unit: 'fraction' },
-  instantSellsPerHour: { label: 'Sold / hour', unit: 'units' },
+  buyOrderPrice: { label: 'Buy order price', unit: 'coins', source: 'market' },
+  sellOfferPrice: { label: 'Sell offer price', unit: 'coins', source: 'market' },
+  riskAdjustedNetPerSlotHour: { label: 'Net / slot-hour', unit: 'coins', source: 'market' },
+  marginPct: { label: 'Margin', unit: 'fraction', source: 'market' },
+  npcMarginPct: { label: 'NPC margin', unit: 'fraction', source: 'market' },
+  instantSellsPerHour: { label: 'Sold / hour', unit: 'units', source: 'market' },
+  ask_wall_ratio: { label: 'Ask whale wall', unit: 'fraction', source: 'item' },
+  bid_wall_ratio: { label: 'Bid whale wall', unit: 'fraction', source: 'item' },
+  imb_l10: { label: 'Top-10 book imbalance', unit: 'signed_fraction', source: 'item' },
+  impact_buy_10m_bps: { label: '10M buy slippage (bps)', unit: 'bps', source: 'item' },
+  impact_sell_10m_bps: { label: '10M sell slippage (bps)', unit: 'bps', source: 'item' },
 };
 
 function read(key, fallback) {
@@ -44,10 +41,14 @@ function write(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch (err) { /* storage unavailable */ }
 }
 
-/** { rules: [{id, item, field, op: 'below'|'above', value}], events: boolean } */
+/** { rules: [{id, item, field, op: 'below'|'above', value}], events: boolean, thesisFlips: boolean } */
 export function getWatchlist() {
   const w = read(RULES_KEY, {});
-  return { rules: Array.isArray(w.rules) ? w.rules : [], events: !!w.events };
+  return {
+    rules: Array.isArray(w.rules) ? w.rules : [],
+    events: !!w.events,
+    thesisFlips: !!w.thesisFlips,
+  };
 }
 
 export function saveWatchlist(next) {
@@ -66,10 +67,18 @@ export function removeRule(id) {
   saveWatchlist({ rules: w.rules.filter((r) => r.id !== id) });
 }
 
+export function formatRuleValue(field, value) {
+  const f = FIELDS[field];
+  if (f && (f.unit === 'fraction' || f.unit === 'signed_fraction')) {
+    return `${(value * 100).toFixed(1)}%`;
+  }
+  if (f && f.unit === 'bps') return `${Math.round(value)} bps`;
+  return Number(value).toLocaleString();
+}
+
 export function describeRule(r) {
   const f = FIELDS[r.field];
-  const v = f && f.unit === 'fraction' ? `${(r.value * 100).toFixed(1)}%` : Number(r.value).toLocaleString();
-  return `${r.item} ${f ? f.label.toLowerCase() : r.field} ${r.op} ${v}`;
+  return `${r.item} ${f ? f.label.toLowerCase() : r.field} ${r.op} ${formatRuleValue(r.field, r.value)}`;
 }
 
 function toast(text) {
@@ -89,10 +98,10 @@ function toast(text) {
   setTimeout(() => el.remove(), 12_000);
 }
 
-function notify(title, body) {
+function notify(title, body, tag = title) {
   toast(`${title} – ${body}`);
   try {
-    if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body, tag: title });
+    if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body, tag });
   } catch (err) { /* the toast already said it */ }
 }
 
@@ -109,24 +118,55 @@ const TAB_ID = Math.random().toString(36).slice(2);
 
 async function check() {
   const w = getWatchlist();
-  if (w.rules.length === 0 && !w.events) return;
+  if (w.rules.length === 0 && !w.events && !w.thesisFlips) return;
   if (!claimLeadership()) return;
-  const state = read(STATE_KEY, { fired: {}, events: {} });
+  const state = read(STATE_KEY, { fired: {}, events: {}, thesis: {}, planEtag: null });
+  if (!state.fired) state.fired = {};
+  if (!state.events) state.events = {};
+  if (!state.thesis) state.thesis = {};
 
-  if (w.rules.length > 0) {
+  const marketRules = w.rules.filter((r) => (FIELDS[r.field]?.source ?? 'market') === 'market');
+  const itemRules = w.rules.filter((r) => FIELDS[r.field]?.source === 'item');
+
+  if (marketRules.length > 0) {
     try {
       const { status, body } = await callWorker('/market');
       if (status === 200) {
-        for (const r of w.rules) {
+        for (const r of marketRules) {
           const row = body.items && body.items[r.item];
           const v = row ? row[r.field] : null;
           if (v === null || v === undefined || !Number.isFinite(v)) continue;
           const hit = r.op === 'below' ? v < r.value : v > r.value;
-          if (hit && !state.fired[r.id]) notify('Lucrum watchlist', `${describeRule(r)} (now ${Number(v).toLocaleString()})`);
+          if (hit && !state.fired[r.id]) {
+            notify('Lucrum watchlist', `${describeRule(r)} (now ${formatRuleValue(r.field, v)})`, `rule:${r.id}`);
+          }
           state.fired[r.id] = hit;
         }
       }
-    } catch (err) { /* the worker is unreachable; the status strip already says so */ }
+    } catch (err) { /* worker unreachable; status strip already reports it */ }
+  }
+
+  // Order-book microstructure rules: fetch GET /item/:id once per unique watched item.
+  if (itemRules.length > 0) {
+    const items = [...new Set(itemRules.map((r) => r.item))];
+    const byItem = {};
+    await Promise.all(items.map(async (id) => {
+      try {
+        const { status, body } = await callWorker(`/item/${encodeURIComponent(id)}`);
+        if (status === 200 && body?.bookFeatures) byItem[id] = body.bookFeatures;
+      } catch (err) { /* skip unavailable item */ }
+    }));
+    for (const r of itemRules) {
+      const bf = byItem[r.item];
+      if (!bf || bf.has_book !== 1) continue;
+      const v = bf[r.field];
+      if (v === null || v === undefined || !Number.isFinite(v)) continue;
+      const hit = r.op === 'below' ? v < r.value : v > r.value;
+      if (hit && !state.fired[r.id]) {
+        notify('Lucrum order book', `${describeRule(r)} (now ${formatRuleValue(r.field, v)})`, `rule:${r.id}`);
+      }
+      state.fired[r.id] = hit;
+    }
   }
 
   if (w.events) {
@@ -137,15 +177,50 @@ async function check() {
         for (const ev of body.events || []) {
           const key = `${ev.id}:${ev.start}`;
           if (ev.start > now && ev.start - now <= EVENT_LEAD_MS && !state.events[key]) {
-            notify('Lucrum calendar', `${ev.label} opens in ${Math.max(1, Math.round((ev.start - now) / 60_000))} min`);
+            notify('Lucrum calendar', `${ev.label} opens in ${Math.max(1, Math.round((ev.start - now) / 60_000))} min`, `cal:${key}`);
             state.events[key] = true;
           }
         }
-        // Forget events that have passed, so the state does not grow forever.
-        for (const key of Object.keys(state.events)) if (Number(key.split(':').pop()) < now - 86_400_000) delete state.events[key];
+        for (const key of Object.keys(state.events)) {
+          if (Number(key.split(':').pop()) < now - 86_400_000) delete state.events[key];
+        }
       }
-    } catch (err) { /* as above */ }
+    } catch (err) { /* non-fatal */ }
   }
+
+  // Live thesis-flip & target-hit alerts on signed-in player's held picks (GET /me/plan?etag=...)
+  if (w.thesisFlips) {
+    try {
+      const tz = -new Date().getTimezoneOffset();
+      const qs = new URLSearchParams({ tz: String(tz) });
+      if (state.planEtag) qs.set('etag', state.planEtag);
+      const { status, body } = await callWorker(`/me/plan?${qs.toString()}`);
+      if (status === 200 && body) {
+        state.planEtag = body.etag || null;
+        const held = [
+          ...(body.picks || []).filter((p) => ['entry_working', 'entry_partial', 'holding', 'exit_working', 'exit_partial'].includes(p.state)),
+          ...(body.portfolioHeld || []),
+        ];
+        const activeKeys = new Set();
+        for (const p of held) {
+          if (p.thesisStatus !== 'flipped' && p.thesisStatus !== 'target_hit') continue;
+          const key = `${p.id}:${p.thesisStatus}`;
+          activeKeys.add(key);
+          if (!state.thesis[key]) {
+            const title = p.thesisStatus === 'flipped' ? 'Lucrum thesis flip' : 'Lucrum target hit';
+            const reason = p.advice?.reason || (p.thesisStatus === 'flipped' ? 'Thesis invalidated – review exit.' : 'Exit target reached.');
+            notify(title, `${p.item} – ${reason}`, `thesis:${key}`);
+            state.thesis[key] = Date.now();
+          }
+        }
+        // Clear deduplication entries for picks that returned to intact or closed.
+        for (const key of Object.keys(state.thesis)) {
+          if (!activeKeys.has(key)) delete state.thesis[key];
+        }
+      }
+    } catch (err) { /* signed out or worker unreachable – stay quiet */ }
+  }
+
   write(STATE_KEY, state);
 }
 

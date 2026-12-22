@@ -1,21 +1,31 @@
 // The viewer's own trading constraints – bankroll, Bazaar Flipper level, hands-on minutes per hour –
-// shared by the market, signals and plan pages. Stored in localStorage as a per-viewer convenience:
-// nothing here is authoritative, every read is guarded, and every page renders correctly without
-// it (defaults below). No market logic (CLAUDE.md hard rule 2): the values are sent to the worker
-// as query parameters, which does all the arithmetic.
+// shared by the market, signals and plan pages. When signed in (`GET /me` succeeds), the worker
+// profile is the source of truth and edits sync via `PATCH /me/profile` (retrying once on 409
+// PROFILE_CONFLICT). When signed out, localStorage remains the fallback. No market logic here
+// (CLAUDE.md hard rule 2): the values are sent to the worker, which does all the arithmetic.
+import { callWorker } from './api.js';
 
 const KEY = 'lucrum-player';
 const MODES = ['active', 'directional', 'away'];
-const DEFAULTS = { capital: 0, flipper: 0, active: 30, mode: 'active' };
+const DEFAULTS = { capital: 0, flipper: 0, active: 30, hours: 8, mode: 'active' };
 const listeners = new Set();
 
-export function getSettings() {
+let remoteState = {
+  checked: false,
+  signedIn: false,
+  rev: 0,
+  isDefault: true,
+  syncPromise: null,
+};
+
+function readLocalRaw() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
     return {
       capital: Number.isFinite(raw.capital) && raw.capital > 0 ? raw.capital : DEFAULTS.capital,
       flipper: [0, 1, 2].includes(raw.flipper) ? raw.flipper : DEFAULTS.flipper,
       active: Number.isFinite(raw.active) && raw.active > 0 ? raw.active : DEFAULTS.active,
+      hours: Number.isFinite(raw.hours) && raw.hours > 0 ? raw.hours : DEFAULTS.hours,
       mode: MODES.includes(raw.mode) ? raw.mode : DEFAULTS.mode,
     };
   } catch (err) {
@@ -23,20 +33,132 @@ export function getSettings() {
   }
 }
 
-export function saveSettings(next) {
-  const merged = { ...getSettings(), ...next };
+export function getSettings() {
+  return readLocalRaw();
+}
+
+function writeLocal(merged) {
   try {
     localStorage.setItem(KEY, JSON.stringify(merged));
   } catch (err) {
     // Private window or blocked storage: the page still works for this visit.
   }
+}
+
+async function patchRemoteProfile(patchFields) {
+  if (!remoteState.signedIn) return;
+  const payload = { rev: remoteState.rev, ...patchFields };
+  try {
+    const { status, body } = await callWorker('/me/profile', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (status === 200 && body?.profile) {
+      remoteState.rev = body.profile.rev;
+      remoteState.isDefault = Boolean(body.profile.isDefault);
+      return;
+    }
+    // Optimistic concurrency conflict: re-apply our change on top of server rev and retry once.
+    if (status === 409 && body?.code === 'PROFILE_CONFLICT' && body.profile) {
+      remoteState.rev = body.profile.rev;
+      const retry = await callWorker('/me/profile', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ rev: remoteState.rev, ...patchFields }),
+      });
+      if (retry.status === 200 && retry.body?.profile) {
+        remoteState.rev = retry.body.profile.rev;
+        remoteState.isDefault = Boolean(retry.body.profile.isDefault);
+      }
+    }
+  } catch (err) {
+    // Non-fatal: local settings remain saved and usable offline.
+  }
+}
+
+export function saveSettings(next, { skipRemote = false } = {}) {
+  const merged = { ...getSettings(), ...next };
+  writeLocal(merged);
   for (const fn of listeners) fn(merged);
+
+  if (!skipRemote && remoteState.signedIn) {
+    const patchFields = {};
+    if (next.capital !== undefined) patchFields.capital = merged.capital;
+    if (next.flipper !== undefined) patchFields.flipper = merged.flipper;
+    if (next.active !== undefined) patchFields.activeMinutesPerHour = merged.active;
+    if (next.hours !== undefined) patchFields.hoursPerDay = merged.hours;
+    if (Object.keys(patchFields).length > 0) {
+      patchRemoteProfile(patchFields);
+    }
+  }
   return merged;
 }
 
 export function onSettingsChange(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+/**
+ * Sync settings with GET /me when signed in. If the server profile is still the default and local
+ * settings exist, calls `onDefaultOffer(pushLocalFn)` if provided so the UI can offer once to copy
+ * local settings up.
+ */
+export async function syncProfileFromWorker({ onDefaultOffer } = {}) {
+  if (remoteState.syncPromise) return remoteState.syncPromise;
+  remoteState.syncPromise = (async () => {
+    try {
+      const { status, body } = await callWorker('/me');
+      remoteState.checked = true;
+      if (status !== 200 || !body?.profile) {
+        remoteState.signedIn = false;
+        return null;
+      }
+      remoteState.signedIn = true;
+      remoteState.rev = Number(body.profile.rev ?? 0);
+      remoteState.isDefault = Boolean(body.profile.isDefault);
+
+      const local = readLocalRaw();
+      if (remoteState.isDefault && local.capital > 0) {
+        if (typeof onDefaultOffer === 'function') {
+          onDefaultOffer(async () => {
+            await patchRemoteProfile({
+              capital: local.capital,
+              flipper: local.flipper,
+              activeMinutesPerHour: local.active,
+              hoursPerDay: local.hours,
+            });
+          });
+        }
+        return body;
+      }
+
+      if (!remoteState.isDefault) {
+        const next = {
+          ...local,
+          capital: Number(body.profile.capital ?? local.capital),
+          flipper: Number(body.profile.flipper ?? local.flipper),
+          active: Number(body.profile.activeMinutesPerHour ?? local.active),
+          hours: Number(body.profile.hoursPerDay ?? local.hours),
+        };
+        const changed =
+          next.capital !== local.capital ||
+          next.flipper !== local.flipper ||
+          next.active !== local.active ||
+          next.hours !== local.hours;
+        if (changed) {
+          saveSettings(next, { skipRemote: true });
+        }
+      }
+      return body;
+    } catch (err) {
+      remoteState.checked = true;
+      remoteState.signedIn = false;
+      return null;
+    }
+  })();
+  return remoteState.syncPromise;
 }
 
 /** "50m", "1.2b", "750k", "12,000,000" -> coins, or null. Input parsing, not market arithmetic. */
@@ -59,8 +181,8 @@ export function formatCoinsShort(n) {
 }
 
 /**
- * Render the settings bar into `el`. Changes are saved on blur/enter/select and broadcast to
- * onSettingsChange listeners, so a page re-fetches once per real change.
+ * Render the settings bar into `el`. Changes are saved on blur/enter/select, synced to
+ * `PATCH /me/profile` when signed in, and broadcast to `onSettingsChange` listeners.
  */
 export function mountSettingsBar(el, { showActive = false } = {}) {
   const s = getSettings();
@@ -85,8 +207,20 @@ export function mountSettingsBar(el, { showActive = false } = {}) {
       <input class="input input-sm num" id="set-active" inputmode="numeric" autocomplete="off" value="${s.active}" />
     </label>` : ''}
     <span class="setting-hint dimmer" id="set-capital-hint">Leave capital empty to see every trade at full size.</span>
+    <span class="setting-hint" id="set-sync-offer" hidden></span>
   `;
   const capital = el.querySelector('#set-capital');
+  const flipper = el.querySelector('#set-flipper');
+  const active = el.querySelector('#set-active');
+  const offerEl = el.querySelector('#set-sync-offer');
+
+  const syncInputs = (cur) => {
+    if (document.activeElement !== capital) capital.value = formatCoinsShort(cur.capital);
+    flipper.value = String(cur.flipper);
+    if (active && document.activeElement !== active) active.value = String(cur.active);
+  };
+  onSettingsChange(syncInputs);
+
   const commitCapital = () => {
     const v = capital.value.trim() === '' ? 0 : parseCoins(capital.value);
     if (v === null) {
@@ -99,8 +233,7 @@ export function mountSettingsBar(el, { showActive = false } = {}) {
   };
   capital.addEventListener('blur', commitCapital);
   capital.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commitCapital(); } });
-  el.querySelector('#set-flipper').addEventListener('change', (e) => saveSettings({ flipper: Number(e.target.value) }));
-  const active = el.querySelector('#set-active');
+  flipper.addEventListener('change', (e) => saveSettings({ flipper: Number(e.target.value) }));
   if (active) {
     active.addEventListener('change', () => {
       const v = Number(active.value);
@@ -108,4 +241,21 @@ export function mountSettingsBar(el, { showActive = false } = {}) {
       else active.value = getSettings().active;
     });
   }
+
+  syncProfileFromWorker({
+    onDefaultOffer: (pushLocal) => {
+      if (!offerEl) return;
+      offerEl.hidden = false;
+      offerEl.innerHTML = 'Signed in with default profile. <button class="link-btn" type="button" id="push-local-settings">Sync local settings to account</button>';
+      const btn = offerEl.querySelector('#push-local-settings');
+      if (btn) {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          btn.textContent = 'Syncing...';
+          await pushLocal();
+          offerEl.textContent = 'Synced to your account profile.';
+        });
+      }
+    },
+  });
 }

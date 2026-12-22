@@ -1138,3 +1138,21 @@ tr.row-alert { background: color-mix(in srgb, var(--loss) 6%, transparent); }
 .micro-details summary:hover { color: var(--text); }
 .book-ladder td, .book-ladder th { padding-top: 0.35rem; padding-bottom: 0.35rem; }
 
+/* Daily 15B order-cap bar and Account Trades & P&L view (BRAND.md tokens only) */
+.daily-cap-wrap { margin: 0 0 0.85rem; }
+.daily-cap-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 0.8rem;
+  font-size: 0.76rem; margin-bottom: 0.3rem;
+}
+.daily-cap-track {
+  height: 6px; border-radius: 3px; background: var(--surface-2);
+  border: 1px solid var(--line); overflow: hidden;
+}
+.daily-cap-fill { height: 100%; background: var(--accent); transition: width var(--transition); }
+.daily-cap-fill.is-warn { background: var(--sell); }
+.daily-cap-fill.is-high { background: var(--loss); }
+.account-bar { display: flex; gap: 0.5rem; justify-content: flex-end; margin-bottom: 0.85rem; }
+.ledger-filters { display: flex; gap: 0.8rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: 0.85rem; }
+.ledger-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; margin-top: 0.5rem; }
+
+

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AH Arbitrage – Lucrum</title>
+  <meta name="description" content="Lucrum – pure-math Auction House upgrade and craft-cost arbitrage scanner for Hypixel SkyBlock." />
+  <script src="../js/theme.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=JetBrains+Mono:wght@400..700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="../css/main.css" />
+  <link rel="stylesheet" href="../css/app.css" />
+</head>
+<body data-base="../">
+  <div class="topbar">
+    <div class="topbar-inner">
+      <a class="wordmark" href="../index.html"><span class="tick">&#9642;</span> Lucrum</a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="../market/">Market</a>
+        <a href="../signals/">Signals</a>
+        <a href="../craft/">Craft</a>
+        <a href="../shards/">Shards</a>
+        <a href="../ah/" aria-current="page">AH</a>
+        <a href="../plan/">Plan</a>
+        <a href="../replay/">Replay</a>
+        <a href="../alerts/">Alerts</a>
+        <a href="../calendar/">Calendar</a>
+        <a href="../account/">Portfolio</a>
+        <a href="../status/">Status</a>
+        <a href="../models/">Models</a>
+        <a href="../algorithms/">Algorithms</a>
+      </nav>
+      <div class="topbar-actions">
+        <button class="search-trigger" id="search-trigger" type="button" aria-label="Find a bazaar item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+          <span class="search-label">Find an item</span>
+          <span class="kbd">&#8984;K</span>
+        </button>
+        <button class="icon-btn" id="theme-toggle" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="shell">
+    <div class="status-strip" id="status-strip"></div>
+
+    <main>
+      <div class="page-head">
+        <div>
+          <h1>AH Arbitrage</h1>
+          <p class="sub">
+            Pure-math live BIN scanner comparing Auction House listings against exact Bazaar craft &amp; modifier replacement cost and exact AH creation/claim fees (zero ML).
+          </p>
+        </div>
+        <div class="tab-group">
+          <span class="label">Strategy</span>
+          <div class="tabs" id="ah-kind-tabs" role="group" aria-label="AH flip strategy">
+            <button class="tab" data-kind="all" type="button" aria-pressed="true">All</button>
+            <button class="tab" data-kind="upgrade_arbitrage" type="button" aria-pressed="false">Upgrade</button>
+            <button class="tab" data-kind="craft_to_ah" type="button" aria-pressed="false">Craft to AH</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="card card-tight" style="margin-bottom:1rem">
+        <div class="ledger-filters" style="margin-bottom:0">
+          <label class="filter">
+            <span class="label">Category</span>
+            <select class="input input-sm" id="ah-category">
+              <option value="all">All categories</option>
+              <option value="weapon">Weapon</option>
+              <option value="armor">Armor</option>
+              <option value="accessories">Accessories</option>
+              <option value="consumables">Consumables</option>
+              <option value="blocks">Blocks</option>
+              <option value="misc">Misc</option>
+            </select>
+          </label>
+          <label class="filter">
+            <span class="label">Min net profit</span>
+            <input class="input input-sm num" id="ah-min-net" inputmode="decimal" placeholder="e.g. 250k" />
+          </label>
+          <label class="filter">
+            <span class="label">Max buy cost</span>
+            <input class="input input-sm num" id="ah-max-cost" inputmode="decimal" placeholder="e.g. 50m" />
+          </label>
+          <label class="filter">
+            <span class="label">Search</span>
+            <input class="input input-sm" id="ah-search" placeholder="Item name or ID" autocomplete="off" />
+          </label>
+          <label class="filter">
+            <span class="label">Sort</span>
+            <select class="input input-sm" id="ah-sort">
+              <option value="netProfit">Net profit</option>
+              <option value="netRoi">Net ROI</option>
+            </select>
+          </label>
+          <button class="btn btn-sm" id="ah-refresh" type="button">Refresh</button>
+        </div>
+      </section>
+
+      <div id="ah-slot"><p class="loading-state">Scanning live BIN auctions&hellip;</p></div>
+    </main>
+
+    <footer class="site-footer">
+      <span>Bazaar intelligence for Hypixel SkyBlock</span>
+      <a href="../link/">Link your account</a>
+      <a href="../status/">Worker status</a>
+      <a href="https://seyvault.github.io" rel="noopener">SeyVault</a>
+    </footer>
+  </div>
+
+  <script type="module" src="../js/ah.js"></script>
+</body>
+</html>
