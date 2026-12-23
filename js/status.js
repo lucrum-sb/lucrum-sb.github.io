@@ -152,7 +152,7 @@ function modelSection(model, now) {
     </div>`;
 }
 
-function render(health, version, snap, model) {
+function render(health, version, snap, model, ahStatus = null) {
   const now = Date.now();
   const stale = now - health.lastIngestAt > 10 * 60 * 1000;
   const allGaps = health.gaps || [];
@@ -216,6 +216,24 @@ function render(health, version, snap, model) {
       </p>
     </div>
 
+    <h2 class="section-heading">Live Auction House archive</h2>
+    <div class="card">
+      ${ahStatus && ahStatus.latest ? `
+        <div class="grid grid-4">
+          ${stat('Last AH sweep', esc(formatAge(ahStatus.latest.fetchedAt, now)), ahStatus.latest.complete ? 'pos' : 'neg', `${formatInt(ahStatus.latest.pagesFetched)} / ${formatInt(ahStatus.latest.totalPages)} pages`, ahStatus.latest.fetchedAt)}
+          ${stat('Active auctions', formatInt(ahStatus.latest.totalAuctions), '', `${formatInt(ahStatus.latest.binAuctions)} BIN · ${formatInt(ahStatus.latest.bidAuctions ?? (ahStatus.latest.totalAuctions - ahStatus.latest.binAuctions))} bid`)}
+          ${stat('New lossless (24h)', formatCompact(ahStatus.summary24h?.newAuctions ?? 0), '', `${formatInt(ahStatus.summary24h?.okSweeps ?? 0)} / ${formatInt(ahStatus.summary24h?.sweeps ?? 0)} sweeps ok`)}
+          ${stat('Tracked UUIDs', formatInt(ahStatus.latest.seenIndexSize ?? ahStatus.latest.totalAuctions), '', `${formatInt(ahStatus.latest.newAuctions)} new last sweep`)}
+        </div>
+        <p class="dimmer" style="font-size:0.75rem;margin:0.7rem 0 0">
+          Every 5 minutes the worker sweeps all active AH pages: every unseen auction UUID is stored
+          verbatim (including full raw <span class="mono">item_bytes</span> NBT and <span class="mono">item_lore</span>)
+          under <span class="mono">ah-live/new/</span>, every active auction's dynamic state (bids, price, supply)
+          is stored under <span class="mono">ah-live/state/</span>, and every completed sale is stored every minute
+          under <span class="mono">ah/</span>.
+        </p>` : `<p class="dim" style="margin:0">No full live AH sweep recorded yet – the 5-minute collector populates this automatically.</p>`}
+    </div>
+
     <h2 class="section-heading">Model check</h2>
     ${modelSection(model, now)}
 
@@ -244,14 +262,16 @@ Promise.all([
   callWorker('/version').catch(() => null),
   loadSnapshot().catch(() => null),
   callWorker('/model').catch(() => null),
-]).then(([healthRes, versionRes, snap, modelRes]) => {
+  callWorker('/ah/status').catch(() => null),
+]).then(([healthRes, versionRes, snap, modelRes, ahStatusRes]) => {
   if (healthRes.status !== 200) {
     renderErrorState(body, classifyFailure(null, healthRes.body) || 'unknown', { what: 'Worker health' });
     return;
   }
   const version = versionRes && versionRes.status === 200 ? versionRes.body : null;
   const model = modelRes && modelRes.status === 200 ? modelRes.body : null;
-  render(healthRes.body, version, snap, model);
+  const ahStatus = ahStatusRes && ahStatusRes.status === 200 ? ahStatusRes.body : null;
+  render(healthRes.body, version, snap, model, ahStatus);
   // Every relative time above carries data-age, so the shared ticker keeps it live (CLAUDE.md rule 12).
   startAgeTicker(body);
 }).catch(() => {

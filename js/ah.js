@@ -70,7 +70,7 @@ function renderFlips(data) {
     <div class="card card-tight" style="margin-bottom:1rem">
       <div class="hero-figures">
         <div class="stat"><span class="label">Flips matched</span><span class="value lg accent">${formatInt(data.totalMatched)}</span><p class="note">${formatInt(st.upgradeFlips)} upgrade · ${formatInt(st.craftFlips)} craft</p></div>
-        <div class="stat"><span class="label">BINs scanned</span><span class="value lg">${formatInt(st.binAuctions)}</span><p class="note">${formatInt(data.pagesScanned)} / ${formatInt(data.totalPages)} live pages</p></div>
+        <div class="stat"><span class="label">BINs scanned</span><span class="value lg">${formatInt(st.binAuctions)}</span><p class="note">${formatInt(data.pagesScanned)} / ${formatInt(data.totalPages)} live pages${data.fullSweep ? ' · full AH' : ''}</p></div>
         <div class="stat"><span class="label">Outliers filtered</span><span class="value lg">${formatInt(st.rejectedOutliers)}</span><p class="note">manipulation &amp; thin-book guard</p></div>
         <div class="stat"><span class="label">Scan freshness</span><span class="value lg" data-live-ts="${data.scannedAt}">${esc(formatAge(data.scannedAt))}</span><p class="note">${esc(formatLocalShort(data.scannedAt))}${data.stale ? ' · stale cache' : ''}</p></div>
       </div>
@@ -85,10 +85,13 @@ function renderFlips(data) {
 
   const rows = data.flips.map((f) => {
     const kindLabel = f.kind === 'craft_to_ah' ? 'craft' : 'upgrade';
+    const copyBtn = f.auctionUuid
+      ? ` <button class="btn-link" type="button" data-copy-auc="${esc(f.auctionUuid)}" style="font-size:0.72rem;margin-left:0.35rem">Copy /viewauction</button>`
+      : '';
     return `
       <tr>
         <td class="key">
-          <span>${esc(f.itemName || f.itemTag)}</span>
+          <span>${esc(f.itemName || f.itemTag)}</span>${copyBtn}
           <span class="why-line">
             <span class="type-badge">${esc(kindLabel)}</span>
             <span class="type-badge">${esc(f.category || 'misc')}</span>
@@ -160,6 +163,18 @@ kindTabs.forEach((btn) => {
   el.addEventListener('change', load);
 });
 refreshBtn.addEventListener('click', load);
+slot.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-copy-auc]');
+  if (!btn) return;
+  const cmd = `/viewauction ${btn.dataset.copyAuc}`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(cmd).then(() => {
+      const orig = btn.textContent;
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = orig; }, 1400);
+    }).catch(() => {});
+  }
+});
 window.addEventListener('pagehide', () => { if (ageTicker) clearInterval(ageTicker); });
 
 mountStatusStrip(document.getElementById('status-strip'));
