@@ -184,15 +184,16 @@ export function formatCoinsShort(n) {
  * Render the settings bar into `el`. Changes are saved on blur/enter/select, synced to
  * `PATCH /me/profile` when signed in, and broadcast to `onSettingsChange` listeners.
  */
-export function mountSettingsBar(el, { showActive = false } = {}) {
+export function mountSettingsBar(el, { showActive = false, showCapital = true } = {}) {
   const s = getSettings();
   el.classList.add('settings-bar');
   el.innerHTML = `
+    ${showCapital ? `
     <label class="setting">
-      <span class="label">Your capital</span>
+      <span class="label">Your budget</span>
       <input class="input input-sm num" id="set-capital" inputmode="decimal" autocomplete="off"
              placeholder="e.g. 50m" value="${formatCoinsShort(s.capital)}" aria-describedby="set-capital-hint" />
-    </label>
+    </label>` : ''}
     <label class="setting">
       <span class="label">Bazaar Flipper</span>
       <select class="input input-sm" id="set-flipper">
@@ -203,10 +204,10 @@ export function mountSettingsBar(el, { showActive = false } = {}) {
     </label>
     ${showActive ? `
     <label class="setting">
-      <span class="label">Hands-on min / hour</span>
+      <span class="label">Active time / hour</span>
       <input class="input input-sm num" id="set-active" inputmode="numeric" autocomplete="off" value="${s.active}" />
     </label>` : ''}
-    <span class="setting-hint dimmer" id="set-capital-hint">Leave capital empty to see every trade at full size.</span>
+    ${showCapital ? '<span class="setting-hint dimmer" id="set-capital-hint">Leave empty to see trades at full size.</span>' : ''}
     <span class="setting-hint" id="set-sync-offer" hidden></span>
   `;
   const capital = el.querySelector('#set-capital');
@@ -215,24 +216,26 @@ export function mountSettingsBar(el, { showActive = false } = {}) {
   const offerEl = el.querySelector('#set-sync-offer');
 
   const syncInputs = (cur) => {
-    if (document.activeElement !== capital) capital.value = formatCoinsShort(cur.capital);
+    if (capital && document.activeElement !== capital) capital.value = formatCoinsShort(cur.capital);
     flipper.value = String(cur.flipper);
     if (active && document.activeElement !== active) active.value = String(cur.active);
   };
   onSettingsChange(syncInputs);
 
-  const commitCapital = () => {
-    const v = capital.value.trim() === '' ? 0 : parseCoins(capital.value);
-    if (v === null) {
-      capital.setAttribute('aria-invalid', 'true');
-      return;
-    }
-    capital.removeAttribute('aria-invalid');
-    capital.value = formatCoinsShort(v);
-    if (v !== getSettings().capital) saveSettings({ capital: v });
-  };
-  capital.addEventListener('blur', commitCapital);
-  capital.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commitCapital(); } });
+  if (capital) {
+    const commitCapital = () => {
+      const v = capital.value.trim() === '' ? 0 : parseCoins(capital.value);
+      if (v === null) {
+        capital.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      capital.removeAttribute('aria-invalid');
+      capital.value = formatCoinsShort(v);
+      if (v !== getSettings().capital) saveSettings({ capital: v });
+    };
+    capital.addEventListener('blur', commitCapital);
+    capital.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commitCapital(); } });
+  }
   flipper.addEventListener('change', (e) => saveSettings({ flipper: Number(e.target.value) }));
   if (active) {
     active.addEventListener('change', () => {

@@ -23,19 +23,10 @@
     <div class="topbar-inner">
       <a class="wordmark" href="../index.html"><span class="tick">&#9642;</span> Lucrum</a>
       <nav class="topnav" aria-label="Primary">
-        <a href="../market/">Market</a>
-        <a href="../signals/">Signals</a>
-        <a href="../craft/">Craft</a>
-        <a href="../shards/" aria-current="page">Shards</a>
-        <a href="../ah/">AH</a>
         <a href="../plan/">Plan</a>
-        <a href="../replay/">Replay</a>
-        <a href="../alerts/">Alerts</a>
-        <a href="../calendar/">Calendar</a>
+        <a href="../market/" aria-current="page">Bazaar</a>
+        <a href="../ah/">Auctions</a>
         <a href="../account/">Portfolio</a>
-        <a href="../status/">Status</a>
-        <a href="../models/">Models</a>
-        <a href="../algorithms/">Algorithms</a>
       </nav>
       <div class="topbar-actions">
         <button class="search-trigger" id="search-trigger" type="button" aria-label="Find a bazaar item">
@@ -52,18 +43,28 @@
     <div class="status-strip" id="status-strip"></div>
 
     <main>
+      <nav class="subnav" aria-label="Bazaar sections">
+        <a href="../market/">Browse</a>
+        <a href="../signals/">Top Signals</a>
+        <a href="../craft/">Craft Flips</a>
+        <a href="../shards/" aria-current="page">Shard Fusions</a>
+      </nav>
+
       <div class="page-head">
         <div>
-          <h1>Shards</h1>
+          <h1>Shard Fusions</h1>
           <p class="sub">
-            Every attribute shard and every fusion the Fusion Machine accepts, searched as many fusions
-            deep as keeps getting cheaper. Priced at what orders actually fill at – a lowball buy order or a bought-out ask is
-            never taken at face value.
+            Best attribute shard fusions priced at real order fill levels – searched recursively for the cheapest path.
           </p>
         </div>
+        <button class="disclosure-toggle" type="button" data-disclosure="shards-setup-drawer" aria-expanded="false">
+          My setup
+        </button>
       </div>
 
-      <div id="settings-bar"></div>
+      <div class="toolbar-drawer" id="shards-setup-drawer" hidden>
+        <div id="settings-bar" style="margin-top:0;padding-top:0;border-top:none"></div>
+      </div>
 
       <div class="grid grid-4 summary-strip" id="summary"></div>
 

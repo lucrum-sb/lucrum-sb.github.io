@@ -23,19 +23,10 @@
     <div class="topbar-inner">
       <a class="wordmark" href="../index.html"><span class="tick">&#9642;</span> Lucrum</a>
       <nav class="topnav" aria-label="Primary">
-        <a href="../market/">Market</a>
-        <a href="../signals/" aria-current="page">Signals</a>
-        <a href="../craft/">Craft</a>
-        <a href="../shards/">Shards</a>
-        <a href="../ah/">AH</a>
         <a href="../plan/">Plan</a>
-        <a href="../replay/">Replay</a>
-        <a href="../alerts/">Alerts</a>
-        <a href="../calendar/">Calendar</a>
+        <a href="../market/" aria-current="page">Bazaar</a>
+        <a href="../ah/">Auctions</a>
         <a href="../account/">Portfolio</a>
-        <a href="../status/">Status</a>
-        <a href="../models/">Models</a>
-        <a href="../algorithms/">Algorithms</a>
       </nav>
       <div class="topbar-actions">
         <button class="search-trigger" id="search-trigger" type="button" aria-label="Find a bazaar item">
@@ -52,17 +43,28 @@
     <div class="status-strip" id="status-strip"></div>
 
     <main>
+      <nav class="subnav" aria-label="Bazaar sections">
+        <a href="../market/">Browse</a>
+        <a href="../signals/" aria-current="page">Top Signals</a>
+        <a href="../craft/">Craft Flips</a>
+        <a href="../shards/">Shard Fusions</a>
+      </nav>
+
       <div class="page-head">
         <div>
-          <h1>Signals</h1>
+          <h1>Top Signals</h1>
           <p class="sub">
-            Current trades, scored. Scores compare within a type only. Expand a row for the full plan.
-            Crafts and shard fusions have their own pages.
+            Best live trades, ranked by score. Expand any row for entry, target, and reasoning.
           </p>
         </div>
+        <button class="disclosure-toggle" type="button" data-disclosure="signals-setup-drawer" aria-expanded="false">
+          My setup
+        </button>
       </div>
 
-      <div id="settings-bar"></div>
+      <div class="toolbar-drawer" id="signals-setup-drawer" hidden>
+        <div id="settings-bar" style="margin-top:0;padding-top:0;border-top:none"></div>
+      </div>
 
       <div id="hero-slot"><p class="loading-state">Loading the best-scoring signal&hellip;</p></div>
 

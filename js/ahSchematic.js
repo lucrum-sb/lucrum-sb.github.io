@@ -183,6 +183,124 @@ export function mountAhFactory() {
     const roi = Number(f.netRoi) || 0;
     const fees = Number(f.fees?.totalFees) || 0;
 
+    // Compact vertical layout for phones and narrow tablets so zero labels ever collide
+    if (w < 780) {
+      const pad = 12;
+      const cardW = w - pad * 2;
+      const headH = 56;
+      const sumH = 74;
+      const availH = Math.max(80, h - headH - sumH - pad * 4);
+      const maxRows = Math.min(legs.length, Math.max(2, Math.floor(availH / 40)));
+      const visLegs = legs.slice(0, maxRows);
+      const rowGap = 6;
+      const rowH = Math.min(40, Math.floor((availH - rowGap * Math.max(0, visLegs.length - 1)) / Math.max(1, visLegs.length)));
+
+      // Top item header card
+      ctx.fillStyle = tk.surface;
+      ctx.strokeStyle = tk.lineStrong;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(pad, pad, cardW, headH, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = tk.accent;
+      ctx.font = '500 10px "Inter", sans-serif';
+      ctx.fillText(f.kind === 'craft_to_ah' ? 'Craft flip' : 'Upgrade flip', pad + 11, pad + 18);
+
+      ctx.fillStyle = tk.text;
+      ctx.font = '600 13px "Inter", sans-serif';
+      ctx.fillText(truncate(f.itemName || f.itemTag, 24), pad + 11, pad + 39);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = tk.sell;
+      ctx.font = '600 15px "JetBrains Mono", monospace';
+      ctx.fillText(formatCompact(f.targetSellPrice), pad + cardW - 11, pad + 29);
+
+      ctx.fillStyle = tk.text3;
+      ctx.font = '9.5px "Inter", sans-serif';
+      ctx.fillText(`${formatInt(f.listingsCount || 1)} live`, pad + cardW - 11, pad + 44);
+
+      // Middle tappable part rows
+      const listY = pad + headH + pad;
+      hoverLeg = -1;
+      legBoxes = [];
+      visLegs.forEach((leg, i) => {
+        const ry = listY + i * (rowH + rowGap);
+        legBoxes.push({ x: pad, y: ry, w: cardW, h: rowH, id: leg.id });
+        if (mouse.x >= pad && mouse.x <= pad + cardW && mouse.y >= ry && mouse.y <= ry + rowH) {
+          hoverLeg = i;
+        }
+      });
+      wrap.style.cursor = (hoverLeg >= 0 && visLegs[hoverLeg]?.id) ? 'pointer' : 'default';
+      const activeLeg = hoverLeg >= 0 ? hoverLeg : (autoLeg >= 0 && autoLeg < visLegs.length ? autoLeg : -1);
+
+      visLegs.forEach((leg, i) => {
+        const ry = listY + i * (rowH + rowGap);
+        const isFocus = activeLeg === i;
+        const share = Math.max(0, Math.min(1, leg.cost / totalPartsCost));
+
+        ctx.fillStyle = isFocus ? tk.surface2 : tk.surface;
+        ctx.strokeStyle = isFocus ? leg.color : tk.line;
+        ctx.lineWidth = isFocus ? 1.3 : 1;
+        ctx.beginPath();
+        ctx.roundRect(pad, ry, cardW, rowH, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = leg.color;
+        ctx.fillRect(pad, ry, 2.5, rowH);
+
+        ctx.fillStyle = tk.isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.05)';
+        ctx.fillRect(pad + 10, ry + rowH - 7, cardW - 20, 3);
+        ctx.fillStyle = leg.color;
+        ctx.fillRect(pad + 10, ry + rowH - 7, (cardW - 20) * share, 3);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = tk.text;
+        ctx.font = '500 11px "Inter", sans-serif';
+        ctx.fillText(truncate(leg.label, 24), pad + 10, ry + 15);
+
+        ctx.fillStyle = tk.text3;
+        ctx.font = '9.5px "JetBrains Mono", monospace';
+        ctx.fillText(`${leg.src} · ${Math.round(share * 100)}%`, pad + 10, ry + 27);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = leg.color;
+        ctx.font = '600 11.5px "JetBrains Mono", monospace';
+        ctx.fillText(formatCompact(leg.cost), pad + cardW - 10, ry + 18);
+      });
+
+      // Bottom profit summary card
+      const sumY = h - sumH - pad;
+      ctx.fillStyle = tk.surface;
+      ctx.strokeStyle = net >= 0 ? tk.buy : tk.loss;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(pad, sumY, cardW, sumH, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = tk.text2;
+      ctx.font = '10.5px "Inter", sans-serif';
+      ctx.fillText(`Buy & parts -${formatCompact(f.buyCost)}  ·  Fees -${formatCompact(fees)}`, pad + 11, sumY + 21);
+
+      ctx.fillStyle = tk.text3;
+      ctx.font = '500 11px "Inter", sans-serif';
+      ctx.fillText('Net profit', pad + 11, sumY + 52);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = net >= 0 ? tk.buy : tk.loss;
+      ctx.font = '600 17px "JetBrains Mono", monospace';
+      ctx.fillText(`${net >= 0 ? '+' : ''}${formatCompact(net)}`, pad + cardW - 11, sumY + 49);
+
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillText(`${formatPct(roi, 1)} return`, pad + cardW - 11, sumY + 64);
+      return;
+    }
+
     const leftX = 22;
     const leftW = Math.min(204, Math.max(150, Math.floor(w * 0.18)));
     const hubX = Math.floor(w * 0.275);
@@ -397,9 +515,13 @@ export function mountAhFactory() {
     mouse.y = e.clientY - r.top;
   });
   wrap.addEventListener('mouseleave', () => { mouse.x = -1; mouse.y = -1; });
-  wrap.addEventListener('click', () => {
-    if (hoverLeg >= 0 && legBoxes[hoverLeg]?.id) {
-      window.location.href = itemHref(legBoxes[hoverLeg].id);
+  wrap.addEventListener('click', (e) => {
+    const r = canvas.getBoundingClientRect();
+    const cx = e.clientX - r.left;
+    const cy = e.clientY - r.top;
+    const hit = legBoxes.find((b) => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h);
+    if (hit?.id) {
+      window.location.href = itemHref(hit.id);
     }
   });
 

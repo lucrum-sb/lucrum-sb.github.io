@@ -241,8 +241,173 @@ export function mountStatusStrip(el, extra = {}) {
   return { update(patch) { Object.assign(state, patch); paint(); } };
 }
 
+/* --- Streamlined Navigation (More dropdown + mobile drawer) ------------------------------------ */
+
+const MORE_ITEMS = [
+  { key: 'models', href: 'models/', title: 'Models', desc: 'How the 6 price models work' },
+  { key: 'calendar', href: 'calendar/', title: 'Calendar', desc: 'Mayors and SkyBlock events' },
+  { key: 'replay', href: 'replay/', title: 'Replay', desc: 'Test strategies on past weeks' },
+  { key: 'algorithms', href: 'algorithms/', title: 'Algorithms', desc: 'Scoring and risk math' },
+  { key: 'status', href: 'status/', title: 'Status', desc: 'Live data health and uptime' },
+];
+
+const DRAWER_GROUPS = [
+  {
+    label: 'Start',
+    items: [
+      { key: 'plan', href: 'plan/', title: 'Plan', desc: 'What to buy & sell now' },
+      { key: 'ah', href: 'ah/', title: 'Auctions', desc: 'Underpriced AH flips' },
+    ],
+  },
+  {
+    label: 'Bazaar',
+    items: [
+      { key: 'market', href: 'market/', title: 'Browse', desc: 'All Bazaar items ranked' },
+      { key: 'signals', href: 'signals/', title: 'Top Signals', desc: 'Scored holds & spreads' },
+      { key: 'craft', href: 'craft/', title: 'Craft Flips', desc: 'Profitable recipe chains' },
+      { key: 'shards', href: 'shards/', title: 'Shard Fusions', desc: 'Best attribute fusions' },
+    ],
+  },
+  {
+    label: 'Track',
+    items: [
+      { key: 'account', href: 'account/', title: 'Portfolio', desc: 'Your trades & profit' },
+      { key: 'alerts', href: 'alerts/', title: 'Alerts', desc: 'Price & wall notifications' },
+      { key: 'link', href: 'link/', title: 'Link Account', desc: 'Connect the Minecraft mod' },
+    ],
+  },
+  {
+    label: 'Explore',
+    items: MORE_ITEMS,
+  },
+];
+
+const CHEVRON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>';
+const MENU_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+const CLOSE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6l-12 12"/></svg>';
+
+function currentSectionKey() {
+  const segs = window.location.pathname.split('/').filter(Boolean);
+  if (!segs.length) return 'home';
+  const last = segs[segs.length - 1];
+  if (last === 'index.html') return segs.length > 1 ? segs[segs.length - 2] : 'home';
+  return last;
+}
+
+function mountNavigation() {
+  const topnav = document.querySelector('.topnav');
+  const actions = document.querySelector('.topbar-actions');
+  const section = currentSectionKey();
+
+  // Desktop "More" dropdown inside .topnav
+  if (topnav && !topnav.querySelector('.nav-more')) {
+    const moreActive = MORE_ITEMS.some((it) => it.key === section);
+    const wrap = document.createElement('div');
+    wrap.className = 'nav-more';
+    wrap.innerHTML = `
+      <button class="nav-more-btn" type="button" aria-haspopup="true" aria-expanded="false"${moreActive ? ' data-active="true"' : ''}>
+        More ${CHEVRON_SVG}
+      </button>
+      <div class="nav-dropdown" hidden>
+        ${MORE_ITEMS.map((it) => `
+          <a href="${base}${it.href}"${it.key === section ? ' aria-current="page"' : ''}>
+            <span class="nd-title">${esc(it.title)}</span>
+            <span class="nd-desc">${esc(it.desc)}</span>
+          </a>
+        `).join('')}
+      </div>
+    `;
+    topnav.appendChild(wrap);
+
+    const btn = wrap.querySelector('.nav-more-btn');
+    const drop = wrap.querySelector('.nav-dropdown');
+    const closeDrop = () => {
+      drop.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+    };
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const opening = drop.hidden;
+      drop.hidden = !opening;
+      btn.setAttribute('aria-expanded', String(opening));
+    });
+    document.addEventListener('click', (e) => {
+      if (!wrap.contains(e.target)) closeDrop();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeDrop();
+    });
+  }
+
+  // Mobile drawer menu button + drawer
+  if (actions && !document.getElementById('nav-menu-btn')) {
+    const menuBtn = document.createElement('button');
+    menuBtn.id = 'nav-menu-btn';
+    menuBtn.type = 'button';
+    menuBtn.className = 'icon-btn nav-menu-btn';
+    menuBtn.setAttribute('aria-label', 'Open navigation menu');
+    menuBtn.setAttribute('aria-expanded', 'false');
+    menuBtn.innerHTML = MENU_SVG;
+    actions.appendChild(menuBtn);
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'mobile-drawer-backdrop';
+    backdrop.hidden = true;
+
+    const drawer = document.createElement('nav');
+    drawer.className = 'mobile-drawer';
+    drawer.setAttribute('aria-label', 'Mobile navigation');
+    drawer.hidden = true;
+    drawer.innerHTML = DRAWER_GROUPS.map((g) => `
+      <div>
+        <div class="md-group-label">${esc(g.label)}</div>
+        <div class="md-links">
+          ${g.items.map((it) => `
+            <a class="md-link" href="${base}${it.href}"${it.key === section ? ' aria-current="page"' : ''}>
+              <span class="md-t">${esc(it.title)}</span>
+              <span class="md-d">${esc(it.desc)}</span>
+            </a>
+          `).join('')}
+        </div>
+      </div>
+    `).join('');
+
+    document.body.appendChild(backdrop);
+    document.body.appendChild(drawer);
+
+    const setOpen = (open) => {
+      drawer.hidden = !open;
+      backdrop.hidden = !open;
+      menuBtn.setAttribute('aria-expanded', String(open));
+      menuBtn.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
+      menuBtn.innerHTML = open ? CLOSE_SVG : MENU_SVG;
+    };
+
+    menuBtn.addEventListener('click', () => setOpen(drawer.hidden));
+    backdrop.addEventListener('click', () => setOpen(false));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
+    window.addEventListener('resize', () => { if (window.innerWidth > 860 && !drawer.hidden) setOpen(false); });
+  }
+}
+
+export function wireDisclosures(root = document) {
+  root.querySelectorAll('[data-disclosure]').forEach((btn) => {
+    if (btn.dataset.disclosureWired) return;
+    btn.dataset.disclosureWired = '1';
+    const target = document.getElementById(btn.dataset.disclosure);
+    if (!target) return;
+    btn.addEventListener('click', () => {
+      const opening = target.hidden;
+      target.hidden = !opening;
+      btn.setAttribute('aria-expanded', String(opening));
+    });
+  });
+}
+
 /* --- Init -------------------------------------------------------------------------------------- */
 
+mountNavigation();
+wireDisclosures();
 mountComputeToggle();
 mountThemeToggle();
 mountSearch();

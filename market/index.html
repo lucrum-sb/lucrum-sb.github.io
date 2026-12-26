@@ -23,19 +23,10 @@
     <div class="topbar-inner">
       <a class="wordmark" href="../index.html"><span class="tick">&#9642;</span> Lucrum</a>
       <nav class="topnav" aria-label="Primary">
-        <a href="../market/" aria-current="page">Market</a>
-        <a href="../signals/">Signals</a>
-        <a href="../craft/">Craft</a>
-        <a href="../shards/">Shards</a>
-        <a href="../ah/">AH</a>
         <a href="../plan/">Plan</a>
-        <a href="../replay/">Replay</a>
-        <a href="../alerts/">Alerts</a>
-        <a href="../calendar/">Calendar</a>
+        <a href="../market/" aria-current="page">Bazaar</a>
+        <a href="../ah/">Auctions</a>
         <a href="../account/">Portfolio</a>
-        <a href="../status/">Status</a>
-        <a href="../models/">Models</a>
-        <a href="../algorithms/">Algorithms</a>
       </nav>
       <div class="topbar-actions">
         <button class="search-trigger" id="search-trigger" type="button" aria-label="Find a bazaar item">
@@ -52,51 +43,62 @@
     <div class="status-strip" id="status-strip"></div>
 
     <main>
+      <nav class="subnav" aria-label="Bazaar sections">
+        <a href="../market/" aria-current="page">Browse</a>
+        <a href="../signals/">Top Signals</a>
+        <a href="../craft/">Craft Flips</a>
+        <a href="../shards/">Shard Fusions</a>
+      </nav>
+
       <div class="page-head">
         <div>
-          <h1>Market</h1>
+          <h1>Bazaar Market</h1>
           <p class="sub">
-            Every bazaar product, ranked by profit per order slot after tax. Click a row for its chart and forecast.
+            Every Bazaar item, ranked by real profit per order slot after tax. Click any row for charts and forecasts.
           </p>
         </div>
+        <button class="disclosure-toggle" type="button" data-disclosure="market-filters-drawer" aria-expanded="false">
+          Filters &amp; setup
+        </button>
       </div>
 
-      <div id="settings-bar"></div>
-
-      <div class="market-controls">
+      <div class="toolbar-bar">
         <div class="tabs" id="market-views" role="group" aria-label="View">
-          <button class="tab" data-view="worth" aria-pressed="true" type="button">Worth a slot</button>
+          <button class="tab" data-view="worth" aria-pressed="true" type="button">Best flips</button>
           <button class="tab" data-view="flips" aria-pressed="false" type="button">All flips</button>
           <button class="tab" data-view="npc" aria-pressed="false" type="button">NPC sells</button>
-          <button class="tab" data-view="all" aria-pressed="false" type="button">All products</button>
+          <button class="tab" data-view="all" aria-pressed="false" type="button">All items</button>
         </div>
+        <input class="input toolbar-search" id="market-search" type="search" autocomplete="off" spellcheck="false"
+               placeholder="Search items…" aria-label="Filter products" />
         <span class="result-count" id="result-count"></span>
       </div>
 
-      <div class="filter-row">
-        <input class="input" id="market-search" type="search" autocomplete="off" spellcheck="false"
-               placeholder="Filter by name or id" aria-label="Filter products" />
-        <label class="filter">
-          <span class="label">Min price</span>
-          <input class="input input-sm num" id="f-min-price" inputmode="decimal" autocomplete="off" placeholder="e.g. 100" />
-        </label>
-        <label class="filter">
-          <span class="label">Min net / slot-hour</span>
-          <input class="input input-sm num" id="f-min-slot" inputmode="decimal" autocomplete="off" placeholder="100k" />
-        </label>
-        <label class="filter">
-          <span class="label">Max risk</span>
-          <select class="input input-sm" id="f-max-risk">
-            <option value="">Any</option>
-            <option value="0.1">0.10</option>
-            <option value="0.3">0.30</option>
-            <option value="0.5">0.50</option>
-          </select>
-        </label>
-        <label class="filter filter-check">
-          <input type="checkbox" id="f-affordable" />
-          <span>Fits my capital</span>
-        </label>
+      <div class="toolbar-drawer" id="market-filters-drawer" hidden>
+        <div class="filter-row">
+          <label class="filter">
+            <span class="label">Min price</span>
+            <input class="input input-sm num" id="f-min-price" inputmode="decimal" autocomplete="off" placeholder="e.g. 100" />
+          </label>
+          <label class="filter">
+            <span class="label">Min net / slot-hour</span>
+            <input class="input input-sm num" id="f-min-slot" inputmode="decimal" autocomplete="off" placeholder="100k" />
+          </label>
+          <label class="filter">
+            <span class="label">Max risk</span>
+            <select class="input input-sm" id="f-max-risk">
+              <option value="">Any</option>
+              <option value="0.1">0.10</option>
+              <option value="0.3">0.30</option>
+              <option value="0.5">0.50</option>
+            </select>
+          </label>
+          <label class="filter filter-check">
+            <input type="checkbox" id="f-affordable" />
+            <span>Fits my budget</span>
+          </label>
+        </div>
+        <div id="settings-bar"></div>
       </div>
 
       <div id="market-slot"><p class="loading-state">Loading the market&hellip;</p></div>

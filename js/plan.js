@@ -9,33 +9,31 @@ import {
   formatCoins, formatCompact, formatInt, formatPct, formatPctSigned, formatHoldDays,
   formatFillMinutes, formatAge, methodLabel, itemLabel, esc, signClass,
 } from './format.js';
-import { getSettings, saveSettings, mountSettingsBar, onSettingsChange } from './settings.js';
+import { getSettings, saveSettings, mountSettingsBar, onSettingsChange, parseCoins, formatCoinsShort } from './settings.js';
 
 const slot = document.getElementById('plan-slot');
 const savedSlot = document.getElementById('saved-plan-slot');
-const modeTabs = document.querySelectorAll('#mode-tabs .tab');
-const modeSummaryEl = document.getElementById('mode-summary');
+const modeTabs = document.querySelectorAll('#mode-tabs [data-mode]');
+const budgetPresets = document.querySelectorAll('#plan-budget-presets [data-budget]');
+const capitalInput = document.getElementById('plan-capital-input');
+const budgetNoteEl = document.getElementById('plan-budget-note');
+const setupSummaryEl = document.getElementById('plan-setup-summary');
 
 const POLL_MS = 30_000;
-
-const MODE_COPY = {
-  active: 'Active – directional theses plus spread flips, asymmetric buy/sell flow sizing, 24h volatility target haircuts (up to 15%), and 75% spread-guard.',
-  directional: 'Pure directional – forecast theses only (zero spread flips), spike/drift/risk-reward entry filters, asymmetric flow sizing, 24h volatility haircuts, and 50% spread-guard.',
-  away: 'Away – zero-relist passive mode: conservative 0.85x target trim, 24h volatility score penalty, 35.3% spread-guard, asymmetric flow sizing, and fill-probability sizing.',
-};
+const DEFAULT_PREVIEW_CAPITAL = 50_000_000;
 
 const BINDING_TEXT = {
-  slots: 'Every order slot is in use – a higher Bazaar Flipper level would add 7 more.',
-  capital: 'Your capital is fully deployed.',
-  time: 'Your hands-on budget is used up – allow more minutes an hour to fit more NPC and craft trades.',
-  'daily-cap': 'The plan is paced to the bazaar\'s ~15B daily order cap over 8 hours of trading – every order you place, and every relist, counts toward it even if it never fills.',
-  opportunities: 'Nothing else currently clears the worker\'s scoring with what you have left.',
+  slots: 'All of your order slots are filled – upgrading Bazaar Flipper adds 7 more.',
+  capital: 'Your full budget is put to work.',
+  time: 'Your active time limit is reached – allow more minutes per hour in More options to add crafts.',
+  'daily-cap': 'Paced to stay under Hypixel\'s 15B daily Bazaar order limit.',
+  opportunities: 'No other trades clear the safety and profit checks with what is left.',
 };
 
 const THESIS_LABEL = {
-  intact: ['Intact', 'ok'],
+  intact: ['On track', 'ok'],
   weakening: ['Weakening', 'warn'],
-  flipped: ['Thesis flipped', 'high'],
+  flipped: ['Signal flipped', 'high'],
   target_hit: ['Target hit', 'pos'],
   unknown: ['No live quote', 'dim'],
   closed: ['Closed', 'dim'],
@@ -66,7 +64,23 @@ function uuidV4() {
 
 function setModeUI(mode) {
   modeTabs.forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode)));
-  if (modeSummaryEl) modeSummaryEl.textContent = MODE_COPY[mode] || MODE_COPY.active;
+}
+
+function syncGuidedUI(cur) {
+  const effective = cur.capital > 0 ? cur.capital : DEFAULT_PREVIEW_CAPITAL;
+  budgetPresets.forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(Number(btn.dataset.budget) === effective));
+  });
+  if (capitalInput && document.activeElement !== capitalInput) {
+    capitalInput.value = cur.capital > 0 ? formatCoinsShort(cur.capital) : '';
+  }
+  if (budgetNoteEl) {
+    budgetNoteEl.textContent = cur.capital > 0 ? '' : 'Previewing 50m – pick yours';
+  }
+  if (setupSummaryEl) {
+    const slots = [14, 21, 28][cur.flipper] || 14;
+    setupSummaryEl.textContent = `${slots} slots · ${cur.active}m/hr active`;
+  }
 }
 
 function leg(l, policyNote = '') {
@@ -546,12 +560,11 @@ function renderPreview(plan) {
         <th>Item</th><th class="num">Qty</th><th class="num">Entry</th><th class="num">Exit</th>
         <th class="num">Capital</th><th class="num">Net</th><th class="num" title="Entry fill + hold + exit fill">Cycle</th>
         <th class="num">Net / hour</th>
-        <th class="num" title="How likely the planned coins are to arrive: fill odds, liquidity, manipulation risk, margin plausibility, conviction, and 2026-12-09 policy score.">Reliability</th>
+        <th class="num" title="How likely the planned coins are to arrive based on fill speed, book depth, and risk.">Reliability</th>
       </tr></thead><tbody>${rows}</tbody></table>
     </div></div>
     <p class="dimmer" style="font-size:0.75rem;margin-top:0.6rem">
-      Live ${esc(modeLabel)} preview built with the promoted 2026-12-09 policy.js rules, refreshed every 30 seconds.
-      Exit prices on position trades are targets, not quotes.
+      Live ${esc(modeLabel)} plan refreshed automatically. Exit prices on holds are targets, not guaranteed fills.
     </p>`;
 }
 
@@ -576,16 +589,15 @@ async function loadSavedPlan({ useEtag = false } = {}) {
 }
 
 async function load() {
-  const { capital, flipper, active, mode } = getSettings();
+  const cur = getSettings();
+  const { flipper, active, mode } = cur;
+  const effectiveCapital = cur.capital > 0 ? cur.capital : DEFAULT_PREVIEW_CAPITAL;
   setModeUI(mode);
+  syncGuidedUI(cur);
   renderSavedPlan();
-  if (!(capital > 0)) {
-    slot.innerHTML = '<p class="empty-state">Enter your capital above to build a plan.</p>';
-    return;
-  }
   slot.innerHTML = '<p class="loading-state">Packing your order slots&hellip;</p>';
   try {
-    const { status, body } = await callWorker(`/plan?capital=${capital}&flipper=${flipper}&active=${active}&mode=${encodeURIComponent(mode)}`);
+    const { status, body } = await callWorker(`/plan?capital=${effectiveCapital}&flipper=${flipper}&active=${active}&mode=${encodeURIComponent(mode)}`);
     if (status !== 200) {
       renderErrorState(slot, classifyFailure(null, body) || 'unknown', { what: 'The planner' });
       return;
@@ -594,6 +606,49 @@ async function load() {
   } catch (err) {
     renderErrorState(slot, err instanceof WorkerUnreachableError ? 'unreachable' : 'unknown', { what: 'The planner' });
   }
+}
+
+budgetPresets.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const v = Number(btn.dataset.budget);
+    if (v > 0) saveSettings({ capital: v });
+  });
+});
+
+if (capitalInput) {
+  let capTimer = null;
+  const commit = () => {
+    const raw = capitalInput.value.trim();
+    if (!raw) {
+      capitalInput.removeAttribute('aria-invalid');
+      if (getSettings().capital !== 0) saveSettings({ capital: 0 });
+      return;
+    }
+    const v = parseCoins(raw);
+    if (v === null) {
+      capitalInput.setAttribute('aria-invalid', 'true');
+      return;
+    }
+    capitalInput.removeAttribute('aria-invalid');
+    if (v !== getSettings().capital) saveSettings({ capital: v });
+  };
+  capitalInput.addEventListener('input', () => {
+    clearTimeout(capTimer);
+    capTimer = setTimeout(commit, 320);
+  });
+  capitalInput.addEventListener('blur', () => {
+    clearTimeout(capTimer);
+    commit();
+    const cur = getSettings().capital;
+    if (cur > 0) capitalInput.value = formatCoinsShort(cur);
+  });
+  capitalInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(capTimer);
+      commit();
+    }
+  });
 }
 
 modeTabs.forEach((btn) => {
@@ -615,7 +670,7 @@ window.addEventListener('pagehide', () => {
 });
 
 mountStatusStrip(document.getElementById('status-strip'));
-mountSettingsBar(document.getElementById('settings-bar'), { showActive: true });
+mountSettingsBar(document.getElementById('settings-bar'), { showActive: true, showCapital: false });
 onSettingsChange(load);
 loadSavedPlan();
 load();

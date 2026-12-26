@@ -23,19 +23,10 @@
     <div class="topbar-inner">
       <a class="wordmark" href="../index.html"><span class="tick">&#9642;</span> Lucrum</a>
       <nav class="topnav" aria-label="Primary">
-        <a href="../market/">Market</a>
-        <a href="../signals/">Signals</a>
-        <a href="../craft/">Craft</a>
-        <a href="../shards/">Shards</a>
-        <a href="../ah/">AH</a>
         <a href="../plan/" aria-current="page">Plan</a>
-        <a href="../replay/">Replay</a>
-        <a href="../alerts/">Alerts</a>
-        <a href="../calendar/">Calendar</a>
+        <a href="../market/">Bazaar</a>
+        <a href="../ah/">Auctions</a>
         <a href="../account/">Portfolio</a>
-        <a href="../status/">Status</a>
-        <a href="../models/">Models</a>
-        <a href="../algorithms/">Algorithms</a>
       </nav>
       <div class="topbar-actions">
         <button class="search-trigger" id="search-trigger" type="button" aria-label="Find a bazaar item">
@@ -54,27 +45,69 @@
     <main>
       <div class="page-head">
         <div>
-          <h1>Plan</h1>
+          <h1>Trade Plan</h1>
           <p class="sub">
-            Which orders to place now: live signals packed into your slots, capital and time with the promoted 2026-12-09 trading rules and live thesis-flip checks on held picks.
+            Pick your budget and play style – Lucrum packs your order slots with the best live trades automatically.
           </p>
-        </div>
-        <div class="tab-group">
-          <span class="label">Trading mode</span>
-          <div class="tabs" id="mode-tabs" role="group" aria-label="Plan trading mode">
-            <button class="tab" data-mode="active" type="button" aria-pressed="true">Active</button>
-            <button class="tab" data-mode="directional" type="button" aria-pressed="false">Pure directional</button>
-            <button class="tab" data-mode="away" type="button" aria-pressed="false">Away</button>
-          </div>
         </div>
       </div>
 
-      <p class="dim plan-mode-note" id="mode-summary"></p>
+      <section class="guided-card" aria-label="Plan setup">
+        <div class="guided-steps">
+          <div>
+            <div class="guided-step-head">
+              <span class="guided-step-num">01</span>
+              <span class="guided-step-title">Your budget</span>
+            </div>
+            <div class="budget-presets" id="plan-budget-presets" role="group" aria-label="Budget presets">
+              <button class="preset-btn" data-budget="10000000" type="button">10M</button>
+              <button class="preset-btn" data-budget="50000000" type="button">50M</button>
+              <button class="preset-btn" data-budget="250000000" type="button">250M</button>
+              <button class="preset-btn" data-budget="1000000000" type="button">1B</button>
+            </div>
+            <div class="budget-custom">
+              <input class="input input-sm num" id="plan-capital-input" inputmode="decimal" autocomplete="off"
+                     placeholder="Custom, e.g. 75m" aria-label="Custom budget in coins" />
+              <span class="dimmer" id="plan-budget-note" style="font-size:0.74rem"></span>
+            </div>
+          </div>
 
-      <div id="settings-bar"></div>
+          <div>
+            <div class="guided-step-head">
+              <span class="guided-step-num">02</span>
+              <span class="guided-step-title">How you play</span>
+            </div>
+            <div class="choice-grid" id="mode-tabs" role="group" aria-label="Trading style">
+              <button class="choice-card" data-mode="active" type="button" aria-pressed="true">
+                <span class="cc-title">Active</span>
+                <span class="cc-desc">Fast flips &amp; trends · check in often</span>
+              </button>
+              <button class="choice-card" data-mode="directional" type="button" aria-pressed="false">
+                <span class="cc-title">Hold</span>
+                <span class="cc-desc">Bigger swings · fewer orders</span>
+              </button>
+              <button class="choice-card" data-mode="away" type="button" aria-pressed="false">
+                <span class="cc-title">Away</span>
+                <span class="cc-desc">Passive orders · while offline</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="guided-foot">
+          <span class="dimmer mono" id="plan-setup-summary" style="font-size:0.74rem">14 slots &middot; 30m/hr</span>
+          <button class="disclosure-toggle" type="button" data-disclosure="plan-advanced" aria-expanded="false">
+            More options
+          </button>
+        </div>
+
+        <div class="disclosure-panel" id="plan-advanced" hidden>
+          <div id="settings-bar"></div>
+        </div>
+      </section>
 
       <div id="saved-plan-slot"></div>
-      <div id="plan-slot"><p class="empty-state">Enter your capital above to build a plan.</p></div>
+      <div id="plan-slot"><p class="loading-state">Building your plan&hellip;</p></div>
     </main>
 
     <footer class="site-footer">

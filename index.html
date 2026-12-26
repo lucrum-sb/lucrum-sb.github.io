@@ -25,19 +25,10 @@
     <div class="topbar-inner">
       <a class="wordmark" href="index.html"><span class="tick">&#9642;</span> Lucrum</a>
       <nav class="topnav" aria-label="Primary">
-        <a href="market/">Market</a>
-        <a href="signals/">Signals</a>
-        <a href="craft/">Craft</a>
-        <a href="shards/">Shards</a>
-        <a href="ah/">AH</a>
         <a href="plan/">Plan</a>
-        <a href="replay/">Replay</a>
-        <a href="alerts/">Alerts</a>
-        <a href="calendar/">Calendar</a>
+        <a href="market/">Bazaar</a>
+        <a href="ah/">Auctions</a>
         <a href="account/">Portfolio</a>
-        <a href="status/">Status</a>
-        <a href="models/">Models</a>
-        <a href="algorithms/">Algorithms</a>
       </nav>
       <div class="topbar-actions">
         <button class="search-trigger" id="search-trigger" type="button" aria-label="Find a bazaar item">
@@ -60,12 +51,27 @@
         <div class="launch-eyebrow"><span class="launch-eyebrow-dot"></span><span>SkyBlock Bazaar &amp; Auction House</span></div>
         <h1 class="launch-h1">Know what to buy,<br><span class="dim">and when to sell.</span></h1>
         <p class="launch-sub">
-          Live price forecasts, order-book wall checks, and Auction House breakdowns – synced straight to your in-game HUD.
+          Pick your budget to get an instant trade plan – or jump straight into live Bazaar and Auction House flips.
         </p>
-        <div class="launch-actions">
-          <a class="launch-btn-primary" href="plan/">Start a Plan</a>
-          <a class="launch-btn-ghost" href="market/">Browse Market</a>
-          <a class="launch-btn-ghost" href="models/">How Models Work</a>
+        <div class="hero-quickstart" id="hero-quickstart">
+          <span class="hero-qs-label">Start with your budget</span>
+          <div class="hero-qs-row">
+            <div class="budget-presets" role="group" aria-label="Quick budget">
+              <button class="preset-btn" data-budget="10000000" type="button">10M</button>
+              <button class="preset-btn" data-budget="50000000" aria-pressed="true" type="button">50M</button>
+              <button class="preset-btn" data-budget="250000000" type="button">250M</button>
+              <button class="preset-btn" data-budget="1000000000" type="button">1B</button>
+            </div>
+            <button class="launch-btn-primary" id="hero-start-plan" type="button">Build my plan &rarr;</button>
+          </div>
+          <div class="hero-qs-alt">
+            <span>Or browse:</span>
+            <a href="market/">Bazaar</a>
+            <span class="dimmer">&middot;</span>
+            <a href="ah/">Auction Flips</a>
+            <span class="dimmer">&middot;</span>
+            <a href="models/">How Models Work</a>
+          </div>
         </div>
       </div>
 
@@ -104,10 +110,9 @@
 
   <div class="launch-spec-band">
     <div class="launch-spec-inner">
-      <span><strong>Minerva</strong> Smooth price ranges</span>
-      <span><strong>Janus</strong> 128 possible price paths</span>
-      <span><strong>Faunus</strong> Mayor-aware timing</span>
-      <span><strong>Diana</strong> Past week matches</span>
+      <a class="flow-step" href="plan/"><span class="flow-num">01</span><span><strong>Set your budget</strong> Pick coins &amp; play style</span></a>
+      <a class="flow-step" href="market/"><span class="flow-num">02</span><span><strong>See exact orders</strong> Sized for walls &amp; tax</span></a>
+      <a class="flow-step" href="link/"><span class="flow-num">03</span><span><strong>Track in-game</strong> Live sync with the mod</span></a>
     </div>
   </div>
 
@@ -230,34 +235,18 @@
             <p class="loading-state" style="border:none;padding:0">Loading&hellip;</p>
           </div>
 
-          <h2 class="section-heading">Go to</h2>
+          <h2 class="section-heading">Next steps</h2>
           <div class="quick-links">
-            <a class="quick-link" href="market/">
-              <span>Market<span class="desc">Browse and sort every item</span></span>
-              <span class="arrow">&rarr;</span>
-            </a>
-            <a class="quick-link" href="signals/">
-              <span>Signals<span class="desc">Best flips and holds right now</span></span>
+            <a class="quick-link" href="plan/">
+              <span>Build a trade plan<span class="desc">Best orders sized to your budget</span></span>
               <span class="arrow">&rarr;</span>
             </a>
             <a class="quick-link" href="ah/">
-              <span>Auction House<span class="desc">Underpriced auctions broken down by part</span></span>
+              <span>Auction House flips<span class="desc">Underpriced auctions broken down by part</span></span>
               <span class="arrow">&rarr;</span>
             </a>
             <a class="quick-link" href="models/">
-              <span>Models<span class="desc">See how each forecast model works</span></span>
-              <span class="arrow">&rarr;</span>
-            </a>
-            <a class="quick-link" href="craft/">
-              <span>Craft<span class="desc">Profitable recipes priced live</span></span>
-              <span class="arrow">&rarr;</span>
-            </a>
-            <a class="quick-link" href="plan/">
-              <span>Plan<span class="desc">Step-by-step trades for your budget</span></span>
-              <span class="arrow">&rarr;</span>
-            </a>
-            <a class="quick-link" href="status/">
-              <span>Status<span class="desc">Live feed health and uptime</span></span>
+              <span>How the models work<span class="desc">Interactive look at all 6 forecast families</span></span>
               <span class="arrow">&rarr;</span>
             </a>
           </div>

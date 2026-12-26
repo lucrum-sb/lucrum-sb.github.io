@@ -1,6 +1,7 @@
 // Sleek, self-animating launch visualisations for web/index.html.
 // Gently auto-demonstrates each module until the user interacts (pauses cleanly on user input
 // or prefers-reduced-motion). Adapts automatically to both Dark and Light themes.
+import { getSettings, saveSettings } from './settings.js';
 
 const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -26,6 +27,31 @@ function tokens() {
 }
 
 export function mountLaunchShowcase() {
+  // Hero quick-start budget selector -> jumps straight to Plan with budget preloaded
+  const qs = document.getElementById('hero-quickstart');
+  if (qs) {
+    const btns = [...qs.querySelectorAll('[data-budget]')];
+    const goBtn = document.getElementById('hero-start-plan');
+    const saved = getSettings().capital;
+    let chosen = saved > 0 ? saved : 50_000_000;
+    const syncPressed = () => {
+      btns.forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.budget) === chosen)));
+    };
+    syncPressed();
+    btns.forEach((b) => {
+      b.addEventListener('click', () => {
+        chosen = Number(b.dataset.budget);
+        syncPressed();
+      });
+    });
+    if (goBtn) {
+      goBtn.addEventListener('click', () => {
+        saveSettings({ capital: chosen });
+        window.location.href = 'plan/';
+      });
+    }
+  }
+
   const scrollBar = document.getElementById('scroll-progress');
   if (scrollBar) {
     const updateScroll = () => {

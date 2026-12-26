@@ -268,60 +268,63 @@ export function mountModelLab() {
   }
 
   function drawMinerva(w, h, t, tk) {
-    const splitX = Math.floor(w * 0.35);
-    ctx.strokeStyle = tk.line;
-    ctx.beginPath(); ctx.moveTo(splitX + 0.5, 8); ctx.lineTo(splitX + 0.5, h - 8); ctx.stroke();
+    const compact = w < 540;
+    const splitX = compact ? 0 : Math.floor(w * 0.35);
+    if (!compact) {
+      ctx.strokeStyle = tk.line;
+      ctx.beginPath(); ctx.moveTo(splitX + 0.5, 8); ctx.lineTo(splitX + 0.5, h - 8); ctx.stroke();
 
-    const layers = [
-      { x: 66, labels: ['Price', 'Spread', 'Demand', 'Mayor', 'Volume', 'Trend'] },
-      { x: (66 + (splitX - 54)) / 2, labels: ['', '', '', '', ''] },
-      { x: splitX - 54, labels: ['Low', 'Low-mid', 'Likely', 'High-mid', 'High'] },
-    ];
-    const nodePos = layers.map((L) => L.labels.map((lbl, i) => ({
-      x: L.x,
-      y: 38 + ((h - 76) * i) / (L.labels.length - 1),
-      lbl,
-    })));
+      const layers = [
+        { x: 66, labels: ['Price', 'Spread', 'Demand', 'Mayor', 'Volume', 'Trend'] },
+        { x: (66 + (splitX - 54)) / 2, labels: ['', '', '', '', ''] },
+        { x: splitX - 54, labels: ['Low', 'Low-mid', 'Likely', 'High-mid', 'High'] },
+      ];
+      const nodePos = layers.map((L) => L.labels.map((lbl, i) => ({
+        x: L.x,
+        y: 38 + ((h - 76) * i) / (L.labels.length - 1),
+        lbl,
+      })));
 
-    for (let l = 0; l < 2; l++) {
-      const A = nodePos[l];
-      const B = nodePos[l + 1];
-      A.forEach((a, i) => {
-        B.forEach((b, j) => {
-          const active = ((i + j) % 2 === 0);
-          ctx.strokeStyle = active
-            ? (tk.isLight ? 'rgba(37, 99, 235, 0.25)' : 'rgba(110, 168, 254, 0.22)')
-            : (tk.isLight ? 'rgba(90, 98, 112, 0.16)' : 'rgba(50, 56, 68, 0.32)');
-          ctx.lineWidth = active ? 1.1 : 0.8;
-          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      for (let l = 0; l < 2; l++) {
+        const A = nodePos[l];
+        const B = nodePos[l + 1];
+        A.forEach((a, i) => {
+          B.forEach((b, j) => {
+            const active = ((i + j) % 2 === 0);
+            ctx.strokeStyle = active
+              ? (tk.isLight ? 'rgba(37, 99, 235, 0.25)' : 'rgba(110, 168, 254, 0.22)')
+              : (tk.isLight ? 'rgba(90, 98, 112, 0.16)' : 'rgba(50, 56, 68, 0.32)');
+            ctx.lineWidth = active ? 1.1 : 0.8;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
 
-          if (!reducedMotion() && active && ((i * 3 + j) % 3 === 0)) {
-            const u = ((t * 0.00065) + l * 0.45 + (i + j) * 0.13) % 1;
-            ctx.fillStyle = tk.accent;
-            ctx.fillRect(a.x + (b.x - a.x) * u - 1.5, a.y + (b.y - a.y) * u - 1.5, 3, 3);
+            if (!reducedMotion() && active && ((i * 3 + j) % 3 === 0)) {
+              const u = ((t * 0.00065) + l * 0.45 + (i + j) * 0.13) % 1;
+              ctx.fillStyle = tk.accent;
+              ctx.fillRect(a.x + (b.x - a.x) * u - 1.5, a.y + (b.y - a.y) * u - 1.5, 3, 3);
+            }
+          });
+        });
+      }
+
+      ctx.font = '10px "Inter", sans-serif';
+      nodePos.forEach((col, ci) => {
+        col.forEach((n) => {
+          ctx.fillStyle = tk.surface;
+          ctx.strokeStyle = ci === 2 ? tk.accent : tk.lineStrong;
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(n.x - 4, n.y - 4, 8, 8);
+          ctx.strokeRect(n.x - 4, n.y - 4, 8, 8);
+          if (n.lbl) {
+            ctx.fillStyle = ci === 2 ? tk.accent : tk.text2;
+            ctx.textAlign = ci === 0 ? 'right' : 'left';
+            ctx.fillText(n.lbl, ci === 0 ? n.x - 10 : n.x + 10, n.y + 3.5);
           }
         });
       });
     }
 
-    ctx.font = '10px "Inter", sans-serif';
-    nodePos.forEach((col, ci) => {
-      col.forEach((n) => {
-        ctx.fillStyle = tk.surface;
-        ctx.strokeStyle = ci === 2 ? tk.accent : tk.lineStrong;
-        ctx.lineWidth = 1.4;
-        ctx.fillRect(n.x - 4, n.y - 4, 8, 8);
-        ctx.strokeRect(n.x - 4, n.y - 4, 8, 8);
-        if (n.lbl) {
-          ctx.fillStyle = ci === 2 ? tk.accent : tk.text2;
-          ctx.textAlign = ci === 0 ? 'right' : 'left';
-          ctx.fillText(n.lbl, ci === 0 ? n.x - 10 : n.x + 10, n.y + 3.5);
-        }
-      });
-    });
-
-    const x0 = splitX + 24;
-    const x1 = w - 54;
+    const x0 = compact ? 8 : splitX + 24;
+    const x1 = w - 50;
     const y0 = 24;
     const y1 = h - 28;
     const pW = x1 - x0;
@@ -478,74 +481,77 @@ export function mountModelLab() {
   }
 
   function drawFaunus(w, h, t, tk) {
-    const splitX = Math.floor(w * 0.55);
-    ctx.strokeStyle = tk.line;
-    ctx.beginPath(); ctx.moveTo(splitX + 0.5, 8); ctx.lineTo(splitX + 0.5, h - 8); ctx.stroke();
+    const compact = w < 540;
+    const splitX = compact ? 0 : Math.floor(w * 0.55);
+    if (!compact) {
+      ctx.strokeStyle = tk.line;
+      ctx.beginPath(); ctx.moveTo(splitX + 0.5, 8); ctx.lineTo(splitX + 0.5, h - 8); ctx.stroke();
 
-    const nodes = [
-      { id: 'r',   x: splitX * 0.50, y: 36,  lbl: 'Mayor soon?', active: true },
-      { id: 'l1',  x: splitX * 0.32, y: 122, lbl: 'Strong demand?', active: faunusFlags.derpy },
-      { id: 'r1',  x: splitX * 0.82, y: 122, lbl: 'Normal week', active: !faunusFlags.derpy },
-      { id: 'l2',  x: splitX * 0.22, y: 210, lbl: 'Big sell wall?', active: faunusFlags.derpy && faunusFlags.imb },
-      { id: 'm2',  x: splitX * 0.58, y: 210, lbl: 'Light volume', active: faunusFlags.derpy && !faunusFlags.imb },
-      { id: 'r2',  x: splitX * 0.84, y: 210, lbl: 'Steady price', active: !faunusFlags.derpy },
-      { id: 'lf1', x: splitX * 0.12, y: 300, lbl: 'Trim +1.8%', leaf: true, active: faunusFlags.derpy && faunusFlags.imb && faunusFlags.wall },
-      { id: 'lf2', x: splitX * 0.36, y: 300, lbl: 'Buy +3.1%', leaf: true, active: faunusFlags.derpy && faunusFlags.imb && !faunusFlags.wall },
-      { id: 'lf3', x: splitX * 0.61, y: 300, lbl: 'Slow +1.7%', leaf: true, active: faunusFlags.derpy && !faunusFlags.imb },
-      { id: 'lf4', x: splitX * 0.86, y: 300, lbl: 'Flat +0.2%', leaf: true, active: !faunusFlags.derpy },
-    ];
-    const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
-    const edges = [
-      ['r', 'l1', 'Yes'], ['r', 'r1', 'No'],
-      ['l1', 'l2', 'Yes'], ['l1', 'm2', 'No'], ['r1', 'r2', ''],
-      ['l2', 'lf1', 'Yes'], ['l2', 'lf2', 'No'], ['m2', 'lf3', ''], ['r2', 'lf4', ''],
-    ];
+      const nodes = [
+        { id: 'r',   x: splitX * 0.50, y: 36,  lbl: 'Mayor soon?', active: true },
+        { id: 'l1',  x: splitX * 0.32, y: 122, lbl: 'Strong demand?', active: faunusFlags.derpy },
+        { id: 'r1',  x: splitX * 0.82, y: 122, lbl: 'Normal week', active: !faunusFlags.derpy },
+        { id: 'l2',  x: splitX * 0.22, y: 210, lbl: 'Big sell wall?', active: faunusFlags.derpy && faunusFlags.imb },
+        { id: 'm2',  x: splitX * 0.58, y: 210, lbl: 'Light volume', active: faunusFlags.derpy && !faunusFlags.imb },
+        { id: 'r2',  x: splitX * 0.84, y: 210, lbl: 'Steady price', active: !faunusFlags.derpy },
+        { id: 'lf1', x: splitX * 0.12, y: 300, lbl: 'Trim +1.8%', leaf: true, active: faunusFlags.derpy && faunusFlags.imb && faunusFlags.wall },
+        { id: 'lf2', x: splitX * 0.36, y: 300, lbl: 'Buy +3.1%', leaf: true, active: faunusFlags.derpy && faunusFlags.imb && !faunusFlags.wall },
+        { id: 'lf3', x: splitX * 0.61, y: 300, lbl: 'Slow +1.7%', leaf: true, active: faunusFlags.derpy && !faunusFlags.imb },
+        { id: 'lf4', x: splitX * 0.86, y: 300, lbl: 'Flat +0.2%', leaf: true, active: !faunusFlags.derpy },
+      ];
+      const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+      const edges = [
+        ['r', 'l1', 'Yes'], ['r', 'r1', 'No'],
+        ['l1', 'l2', 'Yes'], ['l1', 'm2', 'No'], ['r1', 'r2', ''],
+        ['l2', 'lf1', 'Yes'], ['l2', 'lf2', 'No'], ['m2', 'lf3', ''], ['r2', 'lf4', ''],
+      ];
 
-    edges.forEach(([aId, bId, tag], idx) => {
-      const a = byId[aId]; const b = byId[bId];
-      const on = a.active && b.active;
-      ctx.save();
-      ctx.strokeStyle = on ? tk.buy : tk.lineStrong;
-      ctx.lineWidth = on ? 2 : 1.1;
-      if (on && tk.glow) { ctx.shadowColor = tk.buy; ctx.shadowBlur = 10; }
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y + 13);
-      ctx.bezierCurveTo(a.x, (a.y + b.y) / 2, b.x, (a.y + b.y) / 2, b.x, b.y - 13);
-      ctx.stroke();
-      if (on && !reducedMotion()) {
-        const u = ((t * 0.00085) + idx * 0.17) % 1;
-        ctx.fillStyle = tk.text;
-        ctx.fillRect(a.x + (b.x - a.x) * u - 2, a.y + 13 + (b.y - a.y - 26) * u - 2, 4, 4);
-      }
-      ctx.restore();
-      if (tag) {
-        ctx.fillStyle = on ? tk.buy : tk.text3;
-        ctx.font = '10px "Inter", sans-serif';
+      edges.forEach(([aId, bId, tag], idx) => {
+        const a = byId[aId]; const b = byId[bId];
+        const on = a.active && b.active;
+        ctx.save();
+        ctx.strokeStyle = on ? tk.buy : tk.lineStrong;
+        ctx.lineWidth = on ? 2 : 1.1;
+        if (on && tk.glow) { ctx.shadowColor = tk.buy; ctx.shadowBlur = 10; }
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y + 13);
+        ctx.bezierCurveTo(a.x, (a.y + b.y) / 2, b.x, (a.y + b.y) / 2, b.x, b.y - 13);
+        ctx.stroke();
+        if (on && !reducedMotion()) {
+          const u = ((t * 0.00085) + idx * 0.17) % 1;
+          ctx.fillStyle = tk.text;
+          ctx.fillRect(a.x + (b.x - a.x) * u - 2, a.y + 13 + (b.y - a.y - 26) * u - 2, 4, 4);
+        }
+        ctx.restore();
+        if (tag) {
+          ctx.fillStyle = on ? tk.buy : tk.text3;
+          ctx.font = '10px "Inter", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(tag, (a.x + b.x) / 2, (a.y + b.y) / 2 - 3);
+        }
+      });
+
+      nodes.forEach((n) => {
+        const bw = n.leaf ? 92 : 114;
+        const bh = 27;
+        ctx.fillStyle = n.active ? (n.leaf ? (tk.isLight ? 'rgba(15, 157, 118, 0.14)' : 'rgba(46, 230, 168, 0.16)') : tk.surface2) : tk.surface;
+        ctx.strokeStyle = n.active ? tk.buy : tk.line;
+        ctx.lineWidth = n.active ? 1.4 : 1;
+        ctx.beginPath();
+        ctx.roundRect(n.x - bw / 2, n.y - bh / 2, bw, bh, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = n.active ? tk.text : tk.text3;
+        ctx.font = n.leaf ? '500 10px "JetBrains Mono", monospace' : '500 10.5px "Inter", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(tag, (a.x + b.x) / 2, (a.y + b.y) / 2 - 3);
-      }
-    });
+        ctx.fillText(n.lbl, n.x, n.y + 3.5);
+      });
+    }
 
-    nodes.forEach((n) => {
-      const bw = n.leaf ? 92 : 114;
-      const bh = 27;
-      ctx.fillStyle = n.active ? (n.leaf ? (tk.isLight ? 'rgba(15, 157, 118, 0.14)' : 'rgba(46, 230, 168, 0.16)') : tk.surface2) : tk.surface;
-      ctx.strokeStyle = n.active ? tk.buy : tk.line;
-      ctx.lineWidth = n.active ? 1.4 : 1;
-      ctx.beginPath();
-      ctx.roundRect(n.x - bw / 2, n.y - bh / 2, bw, bh, 4);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = n.active ? tk.text : tk.text3;
-      ctx.font = n.leaf ? '500 10px "JetBrains Mono", monospace' : '500 10.5px "Inter", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(n.lbl, n.x, n.y + 3.5);
-    });
-
-    const wx = splitX + 24;
-    const numColX = w - 12;
-    const barMaxX = w - 74;
-    const barAreaW = barMaxX - wx;
+    const wx = compact ? 8 : splitX + 24;
+    const numColX = w - 8;
+    const barMaxX = w - 70;
+    const barAreaW = Math.max(80, barMaxX - wx);
     const steps = [
       { lbl: 'Starting point', val: 0.40 },
       { lbl: 'Mayor coming', val: faunusFlags.derpy ? 1.65 : -0.15 },
@@ -562,12 +568,13 @@ export function mountModelLab() {
 
     const zeroX = wx + barAreaW * 0.28;
     const scale = (barAreaW * 0.66) / 3.4;
+    const rowStep = compact ? Math.min(50, (h - 56) / 5) : 56;
     ctx.strokeStyle = tk.lineStrong;
-    ctx.beginPath(); ctx.moveTo(zeroX, 38); ctx.lineTo(zeroX, h - 22); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(zeroX, 38); ctx.lineTo(zeroX, h - 18); ctx.stroke();
 
     let running = 0;
     steps.forEach((st, i) => {
-      const y = 60 + i * 56;
+      const y = (compact ? 54 : 60) + i * rowStep;
       const xStart = st.isTotal ? zeroX : zeroX + running * scale;
       const xEnd = st.isTotal ? zeroX + st.val * scale : zeroX + (running + st.val) * scale;
       if (!st.isTotal) running += st.val;
@@ -576,80 +583,88 @@ export function mountModelLab() {
       ctx.fillStyle = tk.text2;
       ctx.font = '11px "Inter", sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(st.lbl, wx, y - 7);
+      ctx.fillText(st.lbl, wx, y - 6);
 
       const bx1 = Math.max(wx, Math.min(barMaxX, Math.min(xStart, xEnd)));
       const bx2 = Math.max(wx, Math.min(barMaxX, Math.max(xStart, xEnd)));
       ctx.fillStyle = col;
       ctx.globalAlpha = st.isTotal ? 0.88 : 0.72;
-      ctx.fillRect(bx1, y, Math.max(3, bx2 - bx1), 20);
+      ctx.fillRect(bx1, y, Math.max(3, bx2 - bx1), 18);
       ctx.globalAlpha = 1;
 
       ctx.fillStyle = col;
       ctx.font = '500 10.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'right';
-      ctx.fillText(`${st.val >= 0 ? '+' : ''}${st.val.toFixed(2)}%`, numColX, y + 14);
+      ctx.fillText(`${st.val >= 0 ? '+' : ''}${st.val.toFixed(2)}%`, numColX, y + 13);
     });
   }
 
   function drawDiana(w, h, tk) {
-    const splitX = Math.floor(w * 0.44);
-    ctx.strokeStyle = tk.line;
-    ctx.beginPath(); ctx.moveTo(splitX + 0.5, 8); ctx.lineTo(splitX + 0.5, h - 8); ctx.stroke();
-
-    const qx = splitX * 0.50;
-    const qy = h * 0.49;
-    ctx.fillStyle = tk.text2;
-    ctx.font = '500 11px "Inter", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('Closest past weeks', 8, 18);
-
-    ctx.strokeStyle = tk.line;
-    [48, 96, 144].forEach((rad) => {
-      ctx.beginPath(); ctx.arc(qx, qy, rad, 0, Math.PI * 2); ctx.stroke();
-    });
-
-    ctx.fillStyle = tk.lineStrong;
-    DIANA_BG.forEach((p) => ctx.fillRect(p.x * (splitX - 24) + 12, p.y * (h - 48) + 28, 3, 3));
-
+    const compact = w < 540;
+    const splitX = compact ? 0 : Math.floor(w * 0.44);
     let newHover = -1;
-    DIANA_ANALOGS.forEach((a, i) => {
-      const ax = a.x * (splitX - 24) + 12;
-      const ay = a.y * (h - 48) + 28;
-      if (mouse.x >= 0 && Math.hypot(mouse.x - ax, mouse.y - ay) < 16) newHover = i;
-    });
+
+    if (!compact) {
+      ctx.strokeStyle = tk.line;
+      ctx.beginPath(); ctx.moveTo(splitX + 0.5, 8); ctx.lineTo(splitX + 0.5, h - 8); ctx.stroke();
+
+      const qx = splitX * 0.50;
+      const qy = h * 0.49;
+      ctx.fillStyle = tk.text2;
+      ctx.font = '500 11px "Inter", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Closest past weeks', 8, 18);
+
+      ctx.strokeStyle = tk.line;
+      [48, 96, 144].forEach((rad) => {
+        ctx.beginPath(); ctx.arc(qx, qy, rad, 0, Math.PI * 2); ctx.stroke();
+      });
+
+      ctx.fillStyle = tk.lineStrong;
+      DIANA_BG.forEach((p) => ctx.fillRect(p.x * (splitX - 24) + 12, p.y * (h - 48) + 28, 3, 3));
+
+      DIANA_ANALOGS.forEach((a, i) => {
+        const ax = a.x * (splitX - 24) + 12;
+        const ay = a.y * (h - 48) + 28;
+        if (mouse.x >= 0 && Math.hypot(mouse.x - ax, mouse.y - ay) < 16) newHover = i;
+      });
+    }
     dianaHover = newHover;
     const focusIdx = dianaHover >= 0 ? dianaHover : dianaAutoIdx;
     const lblEl = document.getElementById('obs-diana-label');
     if (lblEl) lblEl.textContent = `Showing match: ${DIANA_ANALOGS[focusIdx].date}`;
 
-    ctx.font = '10px "JetBrains Mono", monospace';
-    DIANA_ANALOGS.forEach((a, i) => {
-      const ax = a.x * (splitX - 24) + 12;
-      const ay = a.y * (h - 48) + 28;
-      const isFocus = focusIdx === i;
-      ctx.strokeStyle = tk.sell;
-      ctx.globalAlpha = isFocus ? 0.85 : 0.22;
-      ctx.lineWidth = isFocus ? 1.8 : 1;
-      ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(ax, ay); ctx.stroke();
-      ctx.globalAlpha = 1;
+    if (!compact) {
+      const qx = splitX * 0.50;
+      const qy = h * 0.49;
+      ctx.font = '10px "JetBrains Mono", monospace';
+      DIANA_ANALOGS.forEach((a, i) => {
+        const ax = a.x * (splitX - 24) + 12;
+        const ay = a.y * (h - 48) + 28;
+        const isFocus = focusIdx === i;
+        ctx.strokeStyle = tk.sell;
+        ctx.globalAlpha = isFocus ? 0.85 : 0.22;
+        ctx.lineWidth = isFocus ? 1.8 : 1;
+        ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(ax, ay); ctx.stroke();
+        ctx.globalAlpha = 1;
 
-      ctx.fillStyle = isFocus ? tk.sell : tk.lineStrong;
-      ctx.fillRect(ax - 3.5, ay - 3.5, 7, 7);
-      if (isFocus) {
-        ctx.fillStyle = tk.text;
-        ctx.fillText(a.date, ax + 9, ay + 3);
-      }
-    });
+        ctx.fillStyle = isFocus ? tk.sell : tk.lineStrong;
+        ctx.fillRect(ax - 3.5, ay - 3.5, 7, 7);
+        if (isFocus) {
+          ctx.fillStyle = tk.text;
+          ctx.fillText(a.date, ax + 9, ay + 3);
+        }
+      });
 
-    ctx.save();
-    ctx.fillStyle = tk.accent;
-    if (tk.glow) { ctx.shadowColor = tk.accent; ctx.shadowBlur = 12; }
-    ctx.fillRect(qx - 4.5, qy - 4.5, 9, 9);
-    ctx.restore();
+      ctx.save();
+      ctx.fillStyle = tk.accent;
+      if (tk.glow) { ctx.shadowColor = tk.accent; ctx.shadowBlur = 12; }
+      ctx.fillRect(qx - 4.5, qy - 4.5, 9, 9);
+      ctx.restore();
+    }
 
-    const rx = splitX + 24;
-    const rw = w - rx - 36;
+    const rx = compact ? 8 : splitX + 24;
+    const rw = Math.max(100, w - rx - (compact ? 16 : 36));
     const ry0 = 28;
     const ry1 = h - 26;
     const yOf = (v) => ry0 + (ry1 - ry0) * (1 - (v + 0.03) / 0.095);
@@ -657,6 +672,7 @@ export function mountModelLab() {
     ctx.beginPath(); ctx.moveTo(rx, yOf(0)); ctx.lineTo(rx + rw, yOf(0)); ctx.stroke();
     ctx.fillStyle = tk.text2;
     ctx.font = '500 11px "Inter", sans-serif';
+    ctx.textAlign = 'left';
     ctx.fillText('What happened next (+48h)', rx, 18);
 
     const steps = 40;
@@ -842,14 +858,19 @@ export function mountModelLab() {
     ctx.fillText('Simple baseline', padL + 104, padT + 14);
   }
 
-  stageWrap.addEventListener('mousemove', (e) => {
+  stageWrap.addEventListener('pointermove', (e) => {
     const r = canvas.getBoundingClientRect();
     mouse.x = e.clientX - r.left;
     mouse.y = e.clientY - r.top;
   });
-  stageWrap.addEventListener('mousedown', () => { mouse.down = true; });
-  window.addEventListener('mouseup', () => { mouse.down = false; });
-  stageWrap.addEventListener('mouseleave', () => { mouse.x = -1; mouse.y = -1; });
+  stageWrap.addEventListener('pointerdown', (e) => {
+    const r = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - r.left;
+    mouse.y = e.clientY - r.top;
+    mouse.down = true;
+  });
+  window.addEventListener('pointerup', () => { mouse.down = false; });
+  stageWrap.addEventListener('pointerleave', () => { mouse.x = -1; mouse.y = -1; mouse.down = false; });
 
   // Gentle auto-highlight timers when idle
   const autoTimers = [];
