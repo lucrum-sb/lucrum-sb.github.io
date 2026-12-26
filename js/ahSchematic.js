@@ -1,5 +1,5 @@
-// Factory-esque live AH decomposition schematic & 47-page collector matrix for web/ah/ (Choice D).
-// Driven 100% by real Worker data from GET /ah/flips and GET /ah/status – zero browser market math.
+// Sleek, plain-English factory breakdown & live AH scan strip for web/ah/.
+// Driven 100% by real Worker data from GET /ah/flips and GET /ah/status.
 import { itemHref } from './shell.js';
 import { formatCompact, formatInt, formatPct, itemLabel, esc } from './format.js';
 
@@ -45,9 +45,9 @@ function normalizeLegs(flip, tk) {
   const palette = [tk.text2, tk.buy, tk.accent, tk.buy, tk.accent, tk.sell];
   head.forEach((c, idx) => {
     legs.push({
-      label: truncate(c.label || itemLabel(c.id || 'Component'), 26),
+      label: truncate(c.label || itemLabel(c.id || 'Part'), 26),
       cost: Number(c.totalCost) || 0,
-      src: c.isBazaar ? 'BAZAAR' : String(c.source || 'AH/BASE').toUpperCase(),
+      src: c.isBazaar ? 'Bazaar' : 'Auction',
       id: c.isBazaar ? c.id : null,
       color: c.isBazaar ? palette[idx % palette.length] : tk.text2,
     });
@@ -58,7 +58,7 @@ function normalizeLegs(flip, tk) {
     legs.push({
       label: `+${tail.length} smaller parts`,
       cost: restCost,
-      src: 'MIXED',
+      src: 'Mixed',
       id: null,
       color: tk.text3,
     });
@@ -68,7 +68,7 @@ function normalizeLegs(flip, tk) {
     legs.push({
       label: truncate(flip.itemName || flip.itemTag || 'Base item', 26),
       cost: Number(flip.buyCost),
-      src: 'AH BASE',
+      src: 'Auction',
       id: null,
       color: tk.accent,
     });
@@ -93,6 +93,7 @@ export function mountAhFactory() {
   let flips = [];
   let activeIdx = 0;
   let hoverLeg = -1;
+  let autoLeg = -1;
   let legBoxes = [];
   const mouse = { x: -1, y: -1 };
   let totalPages = 47;
@@ -116,7 +117,7 @@ export function mountAhFactory() {
   function renderTabs() {
     if (!tabsEl) return;
     if (!flips.length) {
-      tabsEl.innerHTML = '<span class="ah-factory-sub">No matching live flips</span>';
+      tabsEl.innerHTML = '<span class="ah-factory-sub">No matching flips</span>';
       return;
     }
     const shown = flips.slice(0, 4);
@@ -137,21 +138,20 @@ export function mountAhFactory() {
     if (!stripEl) return;
     const f = flips[activeIdx];
     if (!f) {
-      stripEl.innerHTML = '<span>Waiting for live BIN flips from worker…</span><span>ZERO ML · PURE MATH</span>';
+      stripEl.innerHTML = '<span>Waiting for live auctions…</span><span>Auto-refreshes every minute</span>';
       return;
     }
     const net = Number(f.netProfit) || 0;
     const roi = Number(f.netRoi) || 0;
     const fees = Number(f.fees?.totalFees) || 0;
-    const bzShare = Number(f.bzBackedShare) || 0;
     stripEl.innerHTML = `
       <div class="k-stat-row">
-        <span>Buy / Craft <strong class="accent">${esc(formatCompact(f.buyCost))}</strong></span>
-        <span>Target BIN <strong class="sell">${esc(formatCompact(f.targetSellPrice))}</strong></span>
-        <span>AH Fees <strong>${esc(formatCompact(fees))}</strong></span>
-        <span>Net <strong class="${net >= 0 ? 'buy' : 'sell'}">${net >= 0 ? '+' : ''}${esc(formatCompact(net))} (${esc(formatPct(roi, 1))})</strong></span>
+        <span>Cost <strong class="accent">${esc(formatCompact(f.buyCost))}</strong></span>
+        <span>Sell <strong class="sell">${esc(formatCompact(f.targetSellPrice))}</strong></span>
+        <span>Fees <strong>${esc(formatCompact(fees))}</strong></span>
+        <span>Profit <strong class="${net >= 0 ? 'buy' : 'sell'}">${net >= 0 ? '+' : ''}${esc(formatCompact(net))} (${esc(formatPct(roi, 1))})</strong></span>
       </div>
-      <span class="dimmer">BZ-backed: ${esc(formatPct(bzShare, 0))} · click any Bazaar leg to inspect item</span>`;
+      <span class="dimmer">Click any Bazaar part to open its item page</span>`;
   }
 
   function draw(t) {
@@ -170,9 +170,9 @@ export function mountAhFactory() {
     const f = flips[activeIdx];
     if (!f) {
       ctx.fillStyle = tk.text3;
-      ctx.font = '12px "JetBrains Mono", monospace';
+      ctx.font = '12.5px "Inter", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('No live AH flip selected – adjust filters or wait for next sweep', w / 2, h / 2);
+      ctx.fillText('No matching flips right now – try clearing a filter below', w / 2, h / 2);
       legBoxes = [];
       return;
     }
@@ -207,35 +207,37 @@ export function mountAhFactory() {
       }
     });
     wrap.style.cursor = (hoverLeg >= 0 && legs[hoverLeg]?.id) ? 'pointer' : 'default';
+    const activeLeg = hoverLeg >= 0 ? hoverLeg : (autoLeg >= 0 && autoLeg < legs.length ? autoLeg : -1);
 
     // 1. Left Card -> Hub Trace
     ctx.strokeStyle = tk.lineStrong;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(leftX + leftW, midY);
     ctx.lineTo(hubX - 46, midY);
     ctx.stroke();
 
     if (!reducedMotion()) {
-      const uIn = (t * 0.0008) % 1;
+      const uIn = (t * 0.00075) % 1;
       const pxIn = (leftX + leftW) + (hubX - 46 - (leftX + leftW)) * uIn;
       ctx.fillStyle = tk.accent;
       ctx.fillRect(pxIn - 2.5, midY - 2.5, 5, 5);
     }
 
-    // 2. Hub -> Legs -> Verdict Orthogonal Circuit Traces
+    // 2. Hub -> Legs -> Summary Orthogonal Traces
     const busX1 = hubX + 68;
     const busX2 = legX + legW + 28;
 
     legs.forEach((leg, i) => {
       const ly = legStartY + i * (legH + legGap) + legH / 2;
-      const hl = hoverLeg === -1 || hoverLeg === i;
+      const isFocus = activeLeg === i;
+      const hl = activeLeg === -1 || isFocus;
       const share = Math.max(0, Math.min(1, leg.cost / totalPartsCost));
 
       ctx.save();
       ctx.strokeStyle = hl ? leg.color : tk.line;
-      ctx.globalAlpha = hoverLeg === i ? 0.95 : (hl ? 0.48 : 0.22);
-      ctx.lineWidth = hoverLeg === i ? 2 : 1.25;
+      ctx.globalAlpha = isFocus ? 0.92 : (hl ? 0.44 : 0.20);
+      ctx.lineWidth = isFocus ? 1.9 : 1.2;
       ctx.beginPath();
       ctx.moveTo(hubX + 46, midY);
       ctx.lineTo(busX1, midY);
@@ -251,7 +253,7 @@ export function mountAhFactory() {
       ctx.stroke();
 
       if (hl && !reducedMotion()) {
-        const u = ((t * 0.00055) + i * 0.16) % 1;
+        const u = ((t * 0.0005) + i * 0.16) % 1;
         const sx = legX + legW;
         const ex = outX;
         const px = u < 0.35 ? sx + (busX2 - sx) * (u / 0.35)
@@ -264,10 +266,9 @@ export function mountAhFactory() {
       }
       ctx.restore();
 
-      // Modifier Leg Box
-      ctx.fillStyle = hoverLeg === i ? tk.surface2 : tk.surface;
-      ctx.strokeStyle = hoverLeg === i ? leg.color : tk.line;
-      ctx.lineWidth = hoverLeg === i ? 1.4 : 1;
+      ctx.fillStyle = isFocus ? tk.surface2 : tk.surface;
+      ctx.strokeStyle = isFocus ? leg.color : tk.line;
+      ctx.lineWidth = isFocus ? 1.35 : 1;
       ctx.beginPath();
       ctx.roundRect(legX, ly - legH / 2, legW, legH, 4);
       ctx.fill();
@@ -306,43 +307,43 @@ export function mountAhFactory() {
     ctx.stroke();
 
     ctx.fillStyle = tk.accent;
-    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    ctx.font = '500 10px "Inter", sans-serif';
     ctx.textAlign = 'left';
-    const strat = f.kind === 'craft_to_ah' ? 'CRAFT TO AH' : 'UPGRADE ARB';
-    ctx.fillText(strat, leftX + 12, midY - 34);
+    const strat = f.kind === 'craft_to_ah' ? 'Craft flip' : 'Upgrade flip';
+    ctx.fillText(strat, leftX + 13, midY - 34);
 
     ctx.fillStyle = tk.text;
     ctx.font = '600 13px "Inter", sans-serif';
-    ctx.fillText(truncate(f.itemName || f.itemTag, 20), leftX + 12, midY - 12);
+    ctx.fillText(truncate(f.itemName || f.itemTag, 20), leftX + 13, midY - 12);
 
     ctx.fillStyle = tk.sell;
     ctx.font = '600 20px "JetBrains Mono", monospace';
-    ctx.fillText(formatCompact(f.targetSellPrice), leftX + 12, midY + 18);
+    ctx.fillText(formatCompact(f.targetSellPrice), leftX + 13, midY + 18);
 
     ctx.fillStyle = tk.text3;
-    ctx.font = '9.5px "JetBrains Mono", monospace';
-    ctx.fillText(`${formatInt(f.listingsCount || 1)} LIVE BIN LISTINGS`, leftX + 12, midY + 38);
+    ctx.font = '10px "Inter", sans-serif';
+    ctx.fillText(`${formatInt(f.listingsCount || 1)} live listings`, leftX + 13, midY + 38);
 
-    // 4. Central NBT / Recipe Decomposer Hub
+    // 4. Central Breakdown Hub
     ctx.fillStyle = tk.surface2;
     ctx.strokeStyle = tk.accent;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.roundRect(hubX - 46, midY - 26, 92, 52, 4);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = tk.accent;
-    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    ctx.font = '500 10.5px "Inter", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('DECOMPOSE', hubX, midY - 4);
+    ctx.fillText('Breakdown', hubX, midY - 4);
     ctx.fillStyle = tk.text2;
-    ctx.font = '9.5px "JetBrains Mono", monospace';
-    ctx.fillText(`${legs.length} legs`, hubX, midY + 11);
+    ctx.font = '10px "JetBrains Mono", monospace';
+    ctx.fillText(`${legs.length} parts`, hubX, midY + 11);
 
-    // 5. Right Arbitrage Verdict Box
+    // 5. Right Profit Summary Card
     ctx.fillStyle = tk.surface;
     ctx.strokeStyle = net >= 0 ? tk.buy : tk.loss;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.35;
     ctx.beginPath();
     ctx.roundRect(outX, midY - 80, outW, 160, 5);
     ctx.fill();
@@ -350,43 +351,44 @@ export function mountAhFactory() {
 
     ctx.textAlign = 'left';
     ctx.fillStyle = tk.text2;
-    ctx.font = '600 9.5px "JetBrains Mono", monospace';
-    ctx.fillText('ARBITRAGE VERDICT', outX + 13, midY - 56);
+    ctx.font = '500 10.5px "Inter", sans-serif';
+    ctx.fillText('Profit summary', outX + 14, midY - 56);
 
     const rows = [
-      ['Target BIN', formatCompact(f.targetSellPrice), tk.sell],
-      ['Buy / Craft', `-${formatCompact(f.buyCost)}`, tk.accent],
-      ['AH Fees', `-${formatCompact(fees)}`, tk.loss],
+      ['Sell price', formatCompact(f.targetSellPrice), tk.sell],
+      ['Buy & parts', `-${formatCompact(f.buyCost)}`, tk.accent],
+      ['AH fees', `-${formatCompact(fees)}`, tk.loss],
     ];
     rows.forEach(([k, v, col], idx) => {
       const ry = midY - 30 + idx * 23;
       ctx.fillStyle = tk.text2;
-      ctx.font = '10.5px "JetBrains Mono", monospace';
+      ctx.font = '11px "Inter", sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(k, outX + 13, ry);
+      ctx.fillText(k, outX + 14, ry);
       ctx.fillStyle = col;
+      ctx.font = '500 11px "JetBrains Mono", monospace';
       ctx.textAlign = 'right';
-      ctx.fillText(v, outX + outW - 13, ry);
+      ctx.fillText(v, outX + outW - 14, ry);
     });
 
     ctx.strokeStyle = tk.line;
     ctx.beginPath();
-    ctx.moveTo(outX + 13, midY + 32);
-    ctx.lineTo(outX + outW - 13, midY + 32);
+    ctx.moveTo(outX + 14, midY + 32);
+    ctx.lineTo(outX + outW - 14, midY + 32);
     ctx.stroke();
 
     ctx.textAlign = 'left';
     ctx.fillStyle = tk.text3;
-    ctx.font = '9.5px "JetBrains Mono", monospace';
-    ctx.fillText('NET PROFIT', outX + 13, midY + 55);
+    ctx.font = '10.5px "Inter", sans-serif';
+    ctx.fillText('Net profit', outX + 14, midY + 55);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = net >= 0 ? tk.buy : tk.loss;
     ctx.font = '600 17px "JetBrains Mono", monospace';
-    ctx.fillText(`${net >= 0 ? '+' : ''}${formatCompact(net)}`, outX + outW - 13, midY + 55);
+    ctx.fillText(`${net >= 0 ? '+' : ''}${formatCompact(net)}`, outX + outW - 14, midY + 55);
 
     ctx.font = '10px "JetBrains Mono", monospace';
-    ctx.fillText(`ROI ${formatPct(roi, 1)} · SANITY PASS`, outX + outW - 13, midY + 70);
+    ctx.fillText(`${formatPct(roi, 1)} return`, outX + outW - 14, midY + 70);
   }
 
   wrap.addEventListener('mousemove', (e) => {
@@ -401,12 +403,25 @@ export function mountAhFactory() {
     }
   });
 
+  // Gentle auto-highlight cycling through parts when idle
+  let autoTimer = null;
+  if (!reducedMotion()) {
+    autoTimer = setInterval(() => {
+      if (document.hidden || hoverLeg >= 0 || !legBoxes.length) return;
+      autoLeg = (autoLeg + 1) % (legBoxes.length + 1);
+      if (autoLeg === legBoxes.length) autoLeg = -1;
+    }, 2600);
+  }
+
   let rafId = null;
   function loop(t) {
     if (!document.hidden) draw(t);
     rafId = requestAnimationFrame(loop);
   }
-  window.addEventListener('pagehide', () => { if (rafId) cancelAnimationFrame(rafId); });
+  window.addEventListener('pagehide', () => {
+    if (rafId) cancelAnimationFrame(rafId);
+    if (autoTimer) clearInterval(autoTimer);
+  });
 
   renderMatrix();
   rafId = requestAnimationFrame(loop);
@@ -415,12 +430,14 @@ export function mountAhFactory() {
     setFlips(list) {
       flips = Array.isArray(list) ? list : [];
       activeIdx = 0;
+      autoLeg = -1;
       renderTabs();
       renderStrip();
     },
     selectFlip(index) {
       if (index >= 0 && index < flips.length) {
         activeIdx = index;
+        autoLeg = -1;
         renderTabs();
         renderStrip();
         wrap.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
@@ -433,8 +450,7 @@ export function mountAhFactory() {
       renderMatrix();
       if (matrixMetaEl) {
         const liveCnt = statusBody.latestLive?.auctionsCount || 0;
-        const archCnt = statusBody.totals?.uniqueRawArchived || 0;
-        matrixMetaEl.textContent = `${formatInt(pagesDone)}/${formatInt(totalPages)} pages · ${formatInt(liveCnt)} live BINs · ${formatInt(archCnt)} archived`;
+        matrixMetaEl.textContent = `${formatInt(pagesDone)}/${formatInt(totalPages)} pages · ${formatInt(liveCnt)} auctions · updates every 5m`;
       }
     },
     animateSweep() {
@@ -451,7 +467,7 @@ export function mountAhFactory() {
           pagesDone = count;
           renderMatrix(-1);
         }
-      }, 18);
+      }, 16);
     },
   };
 }

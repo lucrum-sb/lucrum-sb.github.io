@@ -1,6 +1,6 @@
-// Kinetic Launch Page visualisations for web/index.html (Choice A).
-// Pure presentation – reads real live Worker telemetry pushed by home.js and respects
-// docs/BRAND.md tokens (dark glow on, light glow off) and prefers-reduced-motion.
+// Sleek, self-animating launch visualisations for web/index.html.
+// Gently auto-demonstrates each module until the user interacts (pauses cleanly on user input
+// or prefers-reduced-motion). Adapts automatically to both Dark and Light themes.
 
 const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -26,7 +26,6 @@ function tokens() {
 }
 
 export function mountLaunchShowcase() {
-  // ── Scroll Progress Hairline ──
   const scrollBar = document.getElementById('scroll-progress');
   if (scrollBar) {
     const updateScroll = () => {
@@ -37,7 +36,6 @@ export function mountLaunchShowcase() {
     updateScroll();
   }
 
-  // ── Cursor Spotlight on Modules ──
   document.querySelectorAll('[data-spot]').forEach((card) => {
     card.addEventListener('mousemove', (e) => {
       const r = card.getBoundingClientRect();
@@ -46,13 +44,12 @@ export function mountLaunchShowcase() {
     });
   });
 
-  // ── 1. Hero Cursor-Reactive Oscilloscope ──
+  // ── 1. Hero Ambient Oscilloscope ──
   const heroCanvas = document.getElementById('launch-hero-canvas');
   const heroSection = document.getElementById('launch-hero');
   const cursorReadout = document.getElementById('launch-cursor-readout');
   const hCtx = heroCanvas ? heroCanvas.getContext('2d') : null;
   const heroMouse = { x: -1, y: -1 };
-  let heroPulse = 0;
 
   function resizeHero() {
     if (!heroCanvas || !hCtx) return;
@@ -70,18 +67,14 @@ export function mountLaunchShowcase() {
       heroMouse.x = e.clientX - r.left;
       heroMouse.y = e.clientY - r.top;
       if (cursorReadout && r.width > 0) {
-        const pct = Math.max(0, Math.min(1, heroMouse.x / r.width));
-        cursorReadout.textContent = `SCAN X ${(pct * 100).toFixed(0)}%`;
+        cursorReadout.textContent = 'Live';
       }
     });
     heroSection.addEventListener('mouseleave', () => {
       heroMouse.x = -1;
-      if (cursorReadout) cursorReadout.textContent = 'LIVE ENGINE';
+      if (cursorReadout) cursorReadout.textContent = 'Updating live';
     });
   }
-
-  const pulseBtn = document.getElementById('launch-pulse-btn');
-  if (pulseBtn) pulseBtn.addEventListener('click', () => { heroPulse = 1; });
 
   function drawHero(t, tk) {
     if (!heroCanvas || !hCtx) return;
@@ -90,10 +83,9 @@ export function mountLaunchShowcase() {
     if (w <= 0 || h <= 0) return;
     hCtx.clearRect(0, 0, w, h);
 
-    // Subtle architectural grid
-    hCtx.strokeStyle = tk.isLight ? 'rgba(20, 22, 26, 0.06)' : 'rgba(34, 38, 45, 0.55)';
+    hCtx.strokeStyle = tk.isLight ? 'rgba(20, 22, 26, 0.05)' : 'rgba(34, 38, 45, 0.45)';
     hCtx.lineWidth = 1;
-    const step = 64;
+    const step = 68;
     for (let x = 0; x < w; x += step) {
       hCtx.beginPath(); hCtx.moveTo(x + 0.5, 0); hCtx.lineTo(x + 0.5, h); hCtx.stroke();
     }
@@ -101,8 +93,7 @@ export function mountLaunchShowcase() {
       hCtx.beginPath(); hCtx.moveTo(0, y + 0.5); hCtx.lineTo(w, y + 0.5); hCtx.stroke();
     }
 
-    heroPulse *= 0.94;
-    const time = reducedMotion() ? 0 : t * 0.00055;
+    const time = reducedMotion() ? 0 : t * 0.00045;
     const N = 120;
     const baseY = h * 0.74;
 
@@ -112,19 +103,18 @@ export function mountLaunchShowcase() {
       let warp = 0;
       if (heroMouse.x >= 0) {
         const dist = Math.abs(x - heroMouse.x);
-        warp = Math.exp(-(dist * dist) / 28000) * (heroMouse.y - baseY) * 0.22;
+        warp = Math.exp(-(dist * dist) / 30000) * (heroMouse.y - baseY) * 0.2;
       }
-      const pulseWave = heroPulse * Math.sin(u * 14 - time * 18) * 16;
       return baseY
         - Math.pow(u, 1.15) * h * 0.42
-        + Math.sin(u * 5.2 + time + phase) * amp
-        + Math.sin(u * 11.5 - time * 1.4 + phase) * (amp * 0.35)
-        + warp + pulseWave;
+        + Math.sin(u * 4.8 + time + phase) * amp
+        + Math.sin(u * 10.5 - time * 1.3 + phase) * (amp * 0.3)
+        + warp;
     }
 
     const streams = [
-      { phase: 0.55, amp: 17, color: tk.sell, alpha: tk.isLight ? 0.52 : 0.44, width: 1.4 },
-      { phase: 0.0,  amp: 19, color: tk.buy,  alpha: tk.isLight ? 0.78 : 0.72, width: 1.75 },
+      { phase: 0.55, amp: 16, color: tk.sell, alpha: tk.isLight ? 0.46 : 0.40, width: 1.35 },
+      { phase: 0.0,  amp: 18, color: tk.buy,  alpha: tk.isLight ? 0.72 : 0.68, width: 1.7 },
     ];
     for (const s of streams) {
       hCtx.save();
@@ -142,22 +132,12 @@ export function mountLaunchShowcase() {
       hCtx.restore();
     }
 
-    // Subtle NOW vertical beam
-    const beamX = w * 0.64;
-    hCtx.save();
-    hCtx.strokeStyle = tk.accent;
-    hCtx.globalAlpha = tk.isLight ? 0.28 : 0.32;
-    hCtx.setLineDash([3, 4]);
-    hCtx.beginPath(); hCtx.moveTo(beamX, 0); hCtx.lineTo(beamX, h); hCtx.stroke();
-    hCtx.restore();
-
-    // Cursor snap node
     if (heroMouse.x >= 0) {
       const idx = Math.round((heroMouse.x / w) * (N - 1));
-      const sy = waveY(idx, 0, 19);
+      const sy = waveY(idx, 0, 18);
       hCtx.save();
       hCtx.strokeStyle = tk.accent;
-      hCtx.globalAlpha = 0.35;
+      hCtx.globalAlpha = 0.28;
       hCtx.beginPath(); hCtx.moveTo(heroMouse.x, 0); hCtx.lineTo(heroMouse.x, h); hCtx.stroke();
       hCtx.globalAlpha = 1;
       hCtx.fillStyle = tk.buy;
@@ -166,22 +146,22 @@ export function mountLaunchShowcase() {
       hCtx.restore();
     }
 
-    // Left readability vignette
     const bgRgba = tk.isLight ? '250, 250, 251' : '10, 11, 13';
     const vig = hCtx.createLinearGradient(0, 0, w * 0.56, 0);
     vig.addColorStop(0, `rgba(${bgRgba}, 0.94)`);
-    vig.addColorStop(0.68, `rgba(${bgRgba}, 0.66)`);
+    vig.addColorStop(0.68, `rgba(${bgRgba}, 0.65)`);
     vig.addColorStop(1, `rgba(${bgRgba}, 0)`);
     hCtx.fillStyle = vig;
     hCtx.fillRect(0, 0, w * 0.58, h);
   }
 
-  // ── 2. Module A1: Janus 128-Path Monte Carlo Fountain ──
+  // ── 2. Module 1: Price Paths (Auto re-rolls softly every 6.5s) ──
   const janusCanvas = document.getElementById('launch-janus-canvas');
   const jCtx = janusCanvas ? janusCanvas.getContext('2d') : null;
   let janusPaths = [];
   let janusProg = 1;
   let janusSeed = 42;
+  let janusManual = false;
 
   function genJanus(seed) {
     let s = seed >>> 0;
@@ -219,8 +199,8 @@ export function mountLaunchShowcase() {
   function drawJanus(tk) {
     if (!janusCanvas || !jCtx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = janusCanvas.parentElement.clientWidth - 28;
-    const h = janusCanvas.parentElement.clientHeight - 20;
+    const w = janusCanvas.parentElement.clientWidth - 32;
+    const h = janusCanvas.parentElement.clientHeight - 24;
     if (w <= 0 || h <= 0) return;
     if (janusCanvas.width !== Math.floor(w * dpr) || janusCanvas.height !== Math.floor(h * dpr)) {
       janusCanvas.width = Math.max(1, Math.floor(w * dpr));
@@ -229,7 +209,7 @@ export function mountLaunchShowcase() {
     jCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     jCtx.clearRect(0, 0, w, h);
 
-    if (janusProg < 1) janusProg = Math.min(1, janusProg + 0.045);
+    if (janusProg < 1) janusProg = Math.min(1, janusProg + 0.038);
 
     const histW = w * 0.23;
     const histBoxX = w - 50;
@@ -252,7 +232,7 @@ export function mountLaunchShowcase() {
     jCtx.globalAlpha = 1;
     jCtx.fillStyle = tk.sell;
     jCtx.font = '10px "JetBrains Mono", monospace';
-    jCtx.fillText('+3% BARRIER', histW + 6, yOf(0.03) - 5);
+    jCtx.fillText('+3% target', histW + 6, yOf(0.03) - 5);
     jCtx.restore();
 
     jCtx.save();
@@ -298,7 +278,6 @@ export function mountLaunchShowcase() {
       }
     }
 
-    // Median path
     jCtx.save();
     jCtx.beginPath();
     for (let i = 0; i <= maxStep; i++) {
@@ -326,18 +305,26 @@ export function mountLaunchShowcase() {
   }
 
   const rerollBtn = document.getElementById('launch-reroll-btn');
-  if (rerollBtn) rerollBtn.addEventListener('click', () => { janusSeed += 7919; genJanus(janusSeed); });
+  if (rerollBtn) {
+    rerollBtn.addEventListener('click', () => {
+      janusManual = true;
+      janusSeed += 7919;
+      genJanus(janusSeed);
+    });
+  }
 
-  // ── 3. Module A2: Election Shock Forecast Scrubber ──
+  // ── 3. Module 2: Mayor Timing (Gently breathes until user drags slider) ──
   const elCanvas = document.getElementById('launch-election-canvas');
   const eCtx = elCanvas ? elCanvas.getContext('2d') : null;
+  const elSlider = document.getElementById('launch-election-slider');
   let electionVal = 68;
+  let electionManual = false;
 
   function drawElection(tk) {
     if (!elCanvas || !eCtx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = elCanvas.parentElement.clientWidth - 28;
-    const h = elCanvas.parentElement.clientHeight - 20;
+    const w = elCanvas.parentElement.clientWidth - 32;
+    const h = elCanvas.parentElement.clientHeight - 24;
     if (w <= 0 || h <= 0) return;
     if (elCanvas.width !== Math.floor(w * dpr) || elCanvas.height !== Math.floor(h * dpr)) {
       elCanvas.width = Math.max(1, Math.floor(w * dpr));
@@ -351,9 +338,9 @@ export function mountLaunchShowcase() {
     const mTag = document.getElementById('launch-mayor-tag');
     const fErr = document.getElementById('launch-faunus-err');
     const sErr = document.getElementById('launch-saturn-err');
-    if (mTag) mTag.textContent = `ELECTION IN ${hrs}H`;
-    if (fErr) fErr.textContent = `${(0.7 + shock * 0.4).toFixed(1)}% MAE`;
-    if (sErr) sErr.textContent = `${(1.4 + shock * 5.2).toFixed(1)}% MAE`;
+    if (mTag) mTag.textContent = `Election in ${hrs}h`;
+    if (fErr) fErr.textContent = `${(0.7 + shock * 0.4).toFixed(1)}% off`;
+    if (sErr) sErr.textContent = `${(1.4 + shock * 5.2).toFixed(1)}% off`;
 
     const padT = 22;
     const padB = 22;
@@ -379,7 +366,7 @@ export function mountLaunchShowcase() {
     eCtx.fillStyle = tk.sell;
     eCtx.font = '10px "JetBrains Mono", monospace';
     eCtx.textAlign = 'center';
-    eCtx.fillText('ELECTION', elecX, padT - 6);
+    eCtx.fillText('Mayor swap', elecX, padT - 6);
 
     const actual = [];
     const faunus = [];
@@ -432,31 +419,32 @@ export function mountLaunchShowcase() {
 
     eCtx.textAlign = 'left';
     eCtx.fillStyle = tk.text3;
-    eCtx.fillText('ACTUAL', padL + 4, padT + plotH + 15);
+    eCtx.fillText('Actual', padL + 4, padT + plotH + 15);
     eCtx.fillStyle = tk.buy;
-    eCtx.fillText('FAUNUS 3.1', padL + 62, padT + plotH + 15);
+    eCtx.fillText('Lucrum', padL + 60, padT + plotH + 15);
     eCtx.fillStyle = tk.sell;
-    eCtx.fillText('SATURN 1', padL + 144, padT + plotH + 15);
+    eCtx.fillText('Simple rule', padL + 118, padT + plotH + 15);
   }
 
-  const elSlider = document.getElementById('launch-election-slider');
   if (elSlider) {
     elSlider.addEventListener('input', (e) => {
+      electionManual = true;
       electionVal = Number(e.target.value);
       drawElection(tokens());
     });
   }
 
-  // ── 4. Module A3: Interactive Whale Wall Guard Demo ──
+  // ── 4. Module 3: Wall Protection (Auto-demos every 4.5s until clicked) ──
   let wallInjected = false;
+  let wallManual = false;
   function renderMiniBook() {
     const host = document.getElementById('launch-mini-book');
     if (!host) return;
     const rows = [
       { side: 'ask', p: '12,276,000', q: 48, w: 22, note: '' },
-      { side: 'ask', p: '12,270,100', q: wallInjected ? 312 : 62, w: wallInjected ? 94 : 28, wall: wallInjected, note: wallInjected ? 'WALL 74% – CAPPED' : '' },
-      { side: 'ask', p: '12,268,400', q: 51, w: 24, step: wallInjected, note: wallInjected ? 'STEP -0.1C UNDER' : 'BEST ASK' },
-      { side: 'bid', p: '12,221,900', q: 84, w: 40, note: 'BEST BID' },
+      { side: 'ask', p: '12,270,100', q: wallInjected ? 312 : 62, w: wallInjected ? 94 : 28, wall: wallInjected, note: wallInjected ? 'Big wall – trimmed' : '' },
+      { side: 'ask', p: '12,268,400', q: 51, w: 24, step: wallInjected, note: wallInjected ? 'Sell just under' : 'Best sell' },
+      { side: 'bid', p: '12,221,900', q: 84, w: 40, note: 'Best buy' },
       { side: 'bid', p: '12,216,500', q: 118, w: 56, note: '' },
       { side: 'bid', p: '12,210,000', q: 142, w: 66, note: '' },
     ];
@@ -471,33 +459,52 @@ export function mountLaunchShowcase() {
     const ratio = document.getElementById('launch-wall-ratio');
     const cap = document.getElementById('launch-wall-cap');
     const btn = document.getElementById('launch-wall-btn');
-    if (tag) tag.textContent = wallInjected ? 'POLICY: SIZE CAPPED 50%' : 'POLICY: NORMAL';
+    if (tag) tag.textContent = wallInjected ? 'Wall found – size halved' : 'Normal book';
     if (ratio) ratio.textContent = wallInjected ? '74%' : '31%';
     if (cap) cap.textContent = wallInjected ? '50%' : '100%';
     if (btn) {
-      btn.textContent = wallInjected ? 'Clear Whale Wall' : 'Inject Whale Wall';
+      btn.textContent = wallInjected ? 'Clear wall' : 'Test big wall';
       btn.classList.toggle('is-sell', wallInjected);
     }
   }
   const wallBtn = document.getElementById('launch-wall-btn');
-  if (wallBtn) wallBtn.addEventListener('click', () => { wallInjected = !wallInjected; renderMiniBook(); });
+  if (wallBtn) {
+    wallBtn.addEventListener('click', () => {
+      wallManual = true;
+      wallInjected = !wallInjected;
+      renderMiniBook();
+    });
+  }
 
-  // ── 5. Module A4: Capital Flow Conduits ──
+  // ── 5. Module 4: Smart Capital Split (Auto-cycles modes gently until clicked) ──
   const flowCanvas = document.getElementById('launch-flow-canvas');
   const fCtx = flowCanvas ? flowCanvas.getContext('2d') : null;
   const FLOW_MODES = {
-    active:      { net: 'Active flip',  weights: [0.34, 0.28, 0.22, 0.16], labels: ['BOOSTER_COOKIE', 'RECOMBOBULATOR', 'STOCK_OF_STONKS', 'ENCH_DIAMOND'] },
-    directional: { net: '48h position', weights: [0.46, 0.30, 0.16, 0.08], labels: ['STOCK_OF_STONKS', 'BOOSTER_COOKIE', 'RECOMBOBULATOR', 'CATALYST'] },
-    away:        { net: '12h passive',  weights: [0.26, 0.26, 0.25, 0.23], labels: ['ENCH_DIAMOND', 'BOOSTER_COOKIE', 'RECOMBOBULATOR', 'HYPER_CATALYST'] },
+    active:      { tag: 'Active mode', net: 'Fast flips',  weights: [0.34, 0.28, 0.22, 0.16], labels: ['Booster Cookie', 'Recombobulator', 'Stock of Stonks', 'Ench. Diamond'] },
+    directional: { tag: 'Hold mode',   net: '2-day holds', weights: [0.46, 0.30, 0.16, 0.08], labels: ['Stock of Stonks', 'Booster Cookie', 'Recombobulator', 'Catalyst'] },
+    away:        { tag: 'Away mode',   net: 'Overnight',   weights: [0.26, 0.26, 0.25, 0.23], labels: ['Ench. Diamond', 'Booster Cookie', 'Recombobulator', 'Hyper Catalyst'] },
   };
+  const MODE_ORDER = ['active', 'directional', 'away'];
   let curMode = 'active';
+  let modeManual = false;
   const animWeights = [...FLOW_MODES.active.weights];
+
+  function applyMode(mode) {
+    curMode = mode;
+    document.querySelectorAll('#launch-mode-btns button').forEach((x) => {
+      x.classList.toggle('is-active', x.dataset.mode === curMode);
+    });
+    const tag = document.getElementById('launch-mode-tag');
+    const net = document.getElementById('launch-flow-net');
+    if (tag) tag.textContent = FLOW_MODES[curMode].tag;
+    if (net) net.textContent = FLOW_MODES[curMode].net;
+  }
 
   function drawFlow(t, tk) {
     if (!flowCanvas || !fCtx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = flowCanvas.parentElement.clientWidth - 28;
-    const h = flowCanvas.parentElement.clientHeight - 20;
+    const w = flowCanvas.parentElement.clientWidth - 32;
+    const h = flowCanvas.parentElement.clientHeight - 24;
     if (w <= 0 || h <= 0) return;
     if (flowCanvas.width !== Math.floor(w * dpr) || flowCanvas.height !== Math.floor(h * dpr)) {
       flowCanvas.width = Math.max(1, Math.floor(w * dpr));
@@ -508,12 +515,12 @@ export function mountLaunchShowcase() {
 
     const target = FLOW_MODES[curMode].weights;
     for (let i = 0; i < 4; i++) {
-      animWeights[i] += (target[i] - animWeights[i]) * (reducedMotion() ? 1 : 0.14);
+      animWeights[i] += (target[i] - animWeights[i]) * (reducedMotion() ? 1 : 0.12);
     }
 
-    const srcX = 84;
+    const srcX = 82;
     const srcY = h / 2;
-    const dstX = w - 156;
+    const dstX = w - 152;
     const ys = [h * 0.16, h * 0.39, h * 0.62, h * 0.85];
     const cols = [tk.buy, tk.accent, tk.sell, tk.text2];
 
@@ -521,12 +528,12 @@ export function mountLaunchShowcase() {
     fCtx.strokeStyle = tk.lineStrong;
     fCtx.lineWidth = 1;
     fCtx.beginPath();
-    fCtx.roundRect(4, srcY - 24, 78, 48, 4);
+    fCtx.roundRect(4, srcY - 24, 76, 48, 4);
     fCtx.fill();
     fCtx.stroke();
     fCtx.fillStyle = tk.text3;
-    fCtx.font = '10px "JetBrains Mono", monospace';
-    fCtx.fillText('CAPITAL', 13, srcY - 5);
+    fCtx.font = '10px "Inter", sans-serif';
+    fCtx.fillText('Budget', 13, srcY - 5);
     fCtx.fillStyle = tk.text;
     fCtx.font = '600 12.5px "JetBrains Mono", monospace';
     fCtx.fillText('500M', 13, srcY + 12);
@@ -548,7 +555,7 @@ export function mountLaunchShowcase() {
       fCtx.restore();
 
       if (!reducedMotion()) {
-        const u = ((t * 0.00045) + i * 0.23) % 1;
+        const u = ((t * 0.00042) + i * 0.23) % 1;
         const inv = 1 - u;
         const px = inv * inv * inv * srcX + 3 * inv * inv * u * cx1 + 3 * inv * u * u * cx2 + u * u * u * dstX;
         const py = inv * inv * inv * srcY + 3 * inv * inv * u * srcY + 3 * inv * u * u * dy + u * u * u * dy;
@@ -564,14 +571,14 @@ export function mountLaunchShowcase() {
       fCtx.fillStyle = tk.surface2;
       fCtx.strokeStyle = tk.line;
       fCtx.beginPath();
-      fCtx.roundRect(dstX + 6, dy - 15, 146, 30, 4);
+      fCtx.roundRect(dstX + 6, dy - 15, 142, 30, 4);
       fCtx.fill();
       fCtx.stroke();
       fCtx.fillStyle = cols[i];
       fCtx.fillRect(dstX + 6, dy - 15, 2, 30);
 
       fCtx.fillStyle = tk.text;
-      fCtx.font = '500 9.5px "JetBrains Mono", monospace';
+      fCtx.font = '500 10.5px "Inter", sans-serif';
       fCtx.fillText(lbl, dstX + 14, dy - 2);
       fCtx.fillStyle = tk.text2;
       fCtx.font = '9.5px "JetBrains Mono", monospace';
@@ -581,21 +588,42 @@ export function mountLaunchShowcase() {
 
   document.querySelectorAll('#launch-mode-btns button').forEach((b) => {
     b.addEventListener('click', () => {
-      document.querySelectorAll('#launch-mode-btns button').forEach((x) => x.classList.remove('is-active'));
-      b.classList.add('is-active');
-      curMode = b.dataset.mode || 'active';
-      const tag = document.getElementById('launch-mode-tag');
-      const net = document.getElementById('launch-flow-net');
-      if (tag) tag.textContent = `MODE: ${curMode.toUpperCase()}`;
-      if (net) net.textContent = FLOW_MODES[curMode].net;
+      modeManual = true;
+      applyMode(b.dataset.mode || 'active');
     });
   });
 
-  // ── Unified 60fps Loop (pauses cleanly when tab hidden) ──
+  // ── Gentle automatic showcase timers (pause instantly if user interacts) ──
+  const autoTimers = [];
+  if (!reducedMotion()) {
+    autoTimers.push(setInterval(() => {
+      if (document.hidden || janusManual) return;
+      janusSeed += 7919;
+      genJanus(janusSeed);
+    }, 6500));
+
+    autoTimers.push(setInterval(() => {
+      if (document.hidden || wallManual) return;
+      wallInjected = !wallInjected;
+      renderMiniBook();
+    }, 4800));
+
+    autoTimers.push(setInterval(() => {
+      if (document.hidden || modeManual) return;
+      const nextIdx = (MODE_ORDER.indexOf(curMode) + 1) % MODE_ORDER.length;
+      applyMode(MODE_ORDER[nextIdx]);
+    }, 5200));
+  }
+
   let rafId = null;
   function tick(t) {
     if (!document.hidden) {
       const tk = tokens();
+      if (!electionManual && !reducedMotion()) {
+        electionVal = Math.round(52 + Math.sin(t * 0.00055) * 34);
+        if (elSlider) elSlider.value = String(electionVal);
+        drawElection(tk);
+      }
       drawHero(t, tk);
       drawJanus(tk);
       drawFlow(t, tk);
@@ -607,9 +635,11 @@ export function mountLaunchShowcase() {
     resizeHero();
     drawElection(tokens());
   });
-  window.addEventListener('pagehide', () => { if (rafId) cancelAnimationFrame(rafId); });
+  window.addEventListener('pagehide', () => {
+    if (rafId) cancelAnimationFrame(rafId);
+    autoTimers.forEach((id) => clearInterval(id));
+  });
 
-  // Redraw election chart immediately on theme toggle
   new MutationObserver(() => drawElection(tokens())).observe(document.documentElement, {
     attributes: true, attributeFilter: ['data-theme'],
   });

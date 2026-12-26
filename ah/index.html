@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AH Arbitrage – Lucrum</title>
-  <meta name="description" content="Lucrum – pure-math Auction House upgrade and craft-cost arbitrage scanner for Hypixel SkyBlock." />
+  <title>Auction House Flips – Lucrum</title>
+  <meta name="description" content="Lucrum – live Auction House flips automatically broken down into parts, fees, and net profit." />
   <script src="../js/theme.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -52,27 +52,27 @@
     <main>
       <div class="page-head">
         <div>
-          <h1>AH Arbitrage</h1>
+          <h1>Auction House Flips</h1>
           <p class="sub">
-            Pure-math live BIN scanner comparing Auction House listings against exact Bazaar craft &amp; modifier replacement cost and exact AH creation/claim fees (zero ML).
+            Underpriced live auctions, automatically broken down into parts, fees, and real profit.
           </p>
         </div>
         <div class="tab-group">
-          <span class="label">Strategy</span>
-          <div class="tabs" id="ah-kind-tabs" role="group" aria-label="AH flip strategy">
+          <span class="label">Type</span>
+          <div class="tabs" id="ah-kind-tabs" role="group" aria-label="Flip type">
             <button class="tab" data-kind="all" type="button" aria-pressed="true">All</button>
-            <button class="tab" data-kind="upgrade_arbitrage" type="button" aria-pressed="false">Upgrade</button>
-            <button class="tab" data-kind="craft_to_ah" type="button" aria-pressed="false">Craft to AH</button>
+            <button class="tab" data-kind="upgrade_arbitrage" type="button" aria-pressed="false">Upgrades</button>
+            <button class="tab" data-kind="craft_to_ah" type="button" aria-pressed="false">Craft</button>
           </div>
         </div>
       </div>
 
-      <!-- Choice D: Factory-Esque Live AH Decomposition Schematic -->
-      <section class="ah-factory-panel" aria-label="Live AH decomposition schematic">
+      <!-- Factory-Esque Live Price Breakdown -->
+      <section class="ah-factory-panel" aria-label="Live auction price breakdown">
         <div class="ah-factory-head">
           <div class="ah-factory-title">
-            <span class="label">Live Decomposition Schematic</span>
-            <span class="ah-factory-sub">Select a top flip or click Inspect on any row below</span>
+            <span class="ah-factory-heading">Price breakdown</span>
+            <span class="ah-factory-sub">Pick a top flip or click Inspect on any row</span>
           </div>
           <div class="ah-factory-tabs" id="ah-factory-tabs"></div>
         </div>
@@ -80,19 +80,16 @@
           <canvas id="ah-schematic-canvas"></canvas>
         </div>
         <div class="ah-factory-strip" id="ah-factory-strip">
-          <span>Loading live AH flips…</span>
-          <span>ZERO ML · PURE MATH</span>
+          <span>Loading live auctions…</span>
+          <span>Updates automatically</span>
         </div>
       </section>
 
-      <!-- Live 47-Page Lossless AH Collector Matrix -->
-      <section class="ah-collector-card" aria-label="Lossless AH collector status">
+      <!-- Live AH Scan Strip -->
+      <section class="ah-collector-card" aria-label="Live auction scan status">
         <div class="ah-collector-top">
-          <div>
-            <span class="label" style="display:inline;margin-right:10px">Lossless AH Collector (*/5m)</span>
-            <span class="mono dimmer" id="ah-collector-meta" style="font-size:0.7rem">Loading sweep telemetry…</span>
-          </div>
-          <button class="k-btn is-accent" id="ah-sweep-anim-btn" type="button">Replay Sweep</button>
+          <span class="ah-factory-heading" style="font-size:0.8rem">Live scan</span>
+          <span class="mono dimmer" id="ah-collector-meta" style="font-size:0.72rem">Checking scan status…</span>
         </div>
         <div class="ah-page-matrix" id="ah-page-matrix"></div>
       </section>
@@ -112,29 +109,35 @@
             </select>
           </label>
           <label class="filter">
-            <span class="label">Min net profit</span>
-            <input class="input input-sm num" id="ah-min-net" inputmode="decimal" placeholder="e.g. 250k" />
+            <span class="label">Min profit</span>
+            <input class="input input-sm num" id="ah-min-net" inputmode="decimal" placeholder="e.g. 500k" />
           </label>
           <label class="filter">
-            <span class="label">Max buy cost</span>
+            <span class="label">Max budget</span>
             <input class="input input-sm num" id="ah-max-cost" inputmode="decimal" placeholder="e.g. 50m" />
           </label>
           <label class="filter">
             <span class="label">Search</span>
-            <input class="input input-sm" id="ah-search" placeholder="Item name or ID" autocomplete="off" />
+            <input class="input input-sm" id="ah-search" placeholder="Search items…" autocomplete="off" />
           </label>
           <label class="filter">
-            <span class="label">Sort</span>
+            <span class="label">Sort by</span>
             <select class="input input-sm" id="ah-sort">
-              <option value="netProfit">Net profit</option>
-              <option value="netRoi">Net ROI</option>
+              <option value="netProfit">Most profit</option>
+              <option value="netRoi">Best return %</option>
             </select>
           </label>
-          <button class="btn btn-sm" id="ah-refresh" type="button">Refresh</button>
+        </div>
+        <div class="ah-quick-filters" id="ah-quick-filters">
+          <button class="k-btn is-active" data-preset="all" type="button">All flips</button>
+          <button class="k-btn" data-preset="under25m" type="button">Under 25M</button>
+          <button class="k-btn" data-preset="under100m" type="button">Under 100M</button>
+          <button class="k-btn" data-preset="profit1m" type="button">1M+ profit</button>
+          <button class="k-btn" data-preset="profit5m" type="button">5M+ profit</button>
         </div>
       </section>
 
-      <div id="ah-slot"><p class="loading-state">Scanning live BIN auctions&hellip;</p></div>
+      <div id="ah-slot"><p class="loading-state">Scanning live auctions&hellip;</p></div>
     </main>
 
     <footer class="site-footer">

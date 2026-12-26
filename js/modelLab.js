@@ -1,6 +1,5 @@
-// Interactive 6-family model architecture visualiser for web/models/ (Choice B).
-// Visualises how each real Lucrum model family works (Minerva, Janus, Faunus, Diana, Fortuna, Saturn)
-// using live CSS tokens from main.css (dark default + light theme) and prefers-reduced-motion.
+// Plain-English, self-animating 6-family model visualiser for web/models/.
+// Shows what each real Lucrum model family does using live CSS tokens (dark + light).
 
 const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -28,81 +27,81 @@ function tokens() {
 const FAMILIES = [
   {
     id: 'minerva', name: 'Minerva', type: 'Neural', colorVar: '--accent',
-    short: '34-horizon quantile net',
-    badge: 'NEURAL · 34 HORIZONS · NON-CROSSING QUANTILES',
-    hint: 'Hover right side to inspect exact q10..q90 spread',
+    short: 'Smooth price range',
+    badge: 'Predicts the likely price and low-to-high range at once',
+    hint: 'Hover the right side to read exact ranges',
     metrics: [
-      { k: 'Architecture', v: 'Multi-horizon MLP', cls: 'accent' },
-      { k: 'Non-Crossing', v: 'Enforced', cls: 'buy' },
-      { k: 'Outputs', v: '34 horizons', cls: 'buy' },
+      { k: 'Style', v: 'Neural curve', cls: 'accent' },
+      { k: 'Look-ahead', v: '34 steps', cls: 'buy' },
+      { k: 'Bands', v: 'Clean range', cls: 'buy' },
     ],
   },
   {
-    id: 'janus', name: 'Janus', type: 'Simulator', colorVar: '--buy',
-    short: '128-path Monte Carlo',
-    badge: 'PATH SIMULATOR · 5M + 2H TWO-CLOCK MONTE CARLO',
-    hint: 'Re-roll or switch volatility regime to inspect tail risk',
+    id: 'janus', name: 'Janus', type: 'Paths', colorVar: '--buy',
+    short: '128 price paths',
+    badge: 'Simulates 128 possible futures to show upside and risk',
+    hint: 'Switch market mood or run a fresh set of paths',
     metrics: [
-      { k: 'Rollout', v: '128 joint paths', cls: 'buy' },
-      { k: 'Clocks', v: '5m + 2h', cls: 'accent' },
-      { k: 'Output', v: 'Terminal dist.', cls: 'buy' },
+      { k: 'Simulated', v: '128 paths', cls: 'buy' },
+      { k: 'Speed', v: 'Short + long', cls: 'accent' },
+      { k: 'Shows', v: 'Tail risk', cls: 'buy' },
     ],
   },
   {
     id: 'faunus', name: 'Faunus', type: 'Trees', colorVar: '--buy',
-    short: '511-leaf election GBDT',
-    badge: 'GRADIENT TREES · 511 LEAVES · ELECTION LEAD SAFETY',
-    hint: 'Toggle flags above to re-route live path',
+    short: 'Event decision tree',
+    badge: 'Checks mayor timing, demand, and walls step by step',
+    hint: 'Click any toggle above to test a different scenario',
     metrics: [
-      { k: 'Base Rate', v: '+0.40%', cls: '' },
-      { k: 'Leaf Output', v: '+3.10%', cls: 'buy' },
-      { k: 'Branch', v: 'Expansion', cls: 'accent' },
+      { k: 'Base', v: '+0.40%', cls: '' },
+      { k: 'Forecast', v: '+3.10%', cls: 'buy' },
+      { k: 'Path', v: 'Breakout', cls: 'accent' },
     ],
   },
   {
-    id: 'diana', name: 'Diana', type: 'Vector', colorVar: '--sell',
-    short: 'FAISS analog retrieval',
-    badge: 'VECTOR SEARCH · ZERO WEIGHTS · K=8 NEAREST ANALOGS',
-    hint: 'Hover any star in the left embedding space to isolate its trajectory',
+    id: 'diana', name: 'Diana', type: 'Matches', colorVar: '--sell',
+    short: 'Similar past weeks',
+    badge: 'Finds the 8 closest past weeks and plots what happened next',
+    hint: 'Hover any dot on the left to spotlight that past week',
     metrics: [
-      { k: 'Neighbors', v: 'K = 8', cls: 'sell' },
-      { k: 'Weights', v: '0 (empirical)', cls: 'buy' },
-      { k: 'Index', v: 'FAISS cosine', cls: 'accent' },
+      { k: 'Matches', v: 'Top 8 weeks', cls: 'sell' },
+      { k: 'Method', v: 'Pure history', cls: 'buy' },
+      { k: 'Typical', v: '+2.1%', cls: 'accent' },
     ],
   },
   {
     id: 'fortuna', name: 'Fortuna', type: 'Odds', colorVar: '--accent',
-    short: 'Barrier touch classifier',
-    badge: 'TOUCH PROBABILITY · P(HIT TARGET WITHIN 12H / 48H)',
-    hint: 'Drag the amber target barrier up or down directly on the chart',
+    short: 'Target hit odds',
+    badge: 'Estimates the chance a price hits your target in 12h or 48h',
+    hint: 'Drag the amber target line up or down on the chart',
     metrics: [
-      { k: 'Barrier', v: '+3.2%', cls: 'sell' },
-      { k: 'P(Touch 12h)', v: '28%', cls: 'accent' },
-      { k: 'P(Touch 48h)', v: '68%', cls: 'buy' },
+      { k: 'Target', v: '+3.2%', cls: 'sell' },
+      { k: 'In 12h', v: '28%', cls: 'accent' },
+      { k: 'In 48h', v: '68%', cls: 'buy' },
     ],
   },
   {
-    id: 'saturn', name: 'Saturn', type: 'Rules', colorVar: '--text-2',
-    short: 'Own-history baseline',
-    badge: 'RULE BASELINE · ZERO LEARNED WEIGHTS · MEAN REVERSION',
-    hint: 'Toggle Mayor Shock to compare pure mean-reversion vs learned models',
+    id: 'saturn', name: 'Saturn', type: 'Baseline', colorVar: '--text-2',
+    short: 'Simple average rule',
+    badge: 'Simple mean-reversion benchmark with no event awareness',
+    hint: 'Toggle Mayor shock to see why learned models matter',
     metrics: [
-      { k: 'Weights', v: '0', cls: '' },
-      { k: 'Regime', v: 'Mean reversion', cls: '' },
-      { k: 'Shock Gap', v: 'Visible on right', cls: 'sell' },
+      { k: 'Rules', v: 'Own history', cls: '' },
+      { k: 'Events', v: 'Not tracked', cls: 'sell' },
+      { k: 'Use', v: 'Baseline', cls: '' },
     ],
   },
 ];
 
 const DIANA_ANALOGS = [
-  { x: 0.52, y: 0.44, date: '2026-11-18', dist: 0.06, drift: 0.036, wave: 0.7 },
-  { x: 0.44, y: 0.55, date: '2026-10-29', dist: 0.08, drift: 0.024, wave: 1.4 },
-  { x: 0.59, y: 0.53, date: '2026-09-14', dist: 0.09, drift: 0.044, wave: 2.1 },
-  { x: 0.47, y: 0.38, date: '2026-08-03', dist: 0.11, drift: 0.015, wave: 2.9 },
-  { x: 0.62, y: 0.41, date: '2026-07-22', dist: 0.12, drift: 0.029, wave: 3.4 },
-  { x: 0.39, y: 0.46, date: '2026-06-11', dist: 0.13, drift: -0.008, wave: 4.1 },
-  { x: 0.55, y: 0.62, date: '2026-05-05', dist: 0.15, drift: 0.019, wave: 4.8 },
-  { x: 0.41, y: 0.61, date: '2026-04-17', dist: 0.16, drift: 0.009, wave: 5.5 },
+  { x: 0.52, y: 0.44, date: 'Nov 18', dist: 0.06, drift: 0.036, wave: 0.7 },
+  { x: 0.44, y: 0.55, date: 'Oct 29', dist: 0.08, drift: 0.024, wave: 1.4 },
+  { x: 0.59, y: 0.53, date: 'Sep 14', dist: 0.09, drift: 0.044, wave: 2.1 },
+  { x: 0.47, y: 0.38, date: 'Aug 03', dist: 0.11, drift: 0.015, wave: 2.9 },
+  { x: 0.62, y: 0.41, date: 'Jul 22', dist: 0.12, drift: 0.029, wave: 3.4 },
+  { x: 0.39, y: 0.46, date: 'Jun 11', dist: 0.13, drift: -0.008, wave: 4.1 },
+  { x: 0.55, y: 0.62, date: 'May 05', dist: 0.15, drift: 0.019, wave: 4.8 },
+  { x: 0.41, y: 0.61, date: 'Apr 17', dist: 0.16, drift: 0.009, wave: 5.5 },
 ];
 const DIANA_BG = Array.from({ length: 42 }, (_, i) => ({
   x: 0.1 + ((i * 37) % 80) / 100,
@@ -130,7 +129,9 @@ export function mountModelLab() {
   let janusPaths = [];
   let janusAnim = 1;
   const faunusFlags = { derpy: true, imb: true, wall: false };
+  let faunusManual = false;
   let dianaHover = -1;
+  let dianaAutoIdx = 0;
   let fortunaBarrier = 0.032;
   let saturnShock = true;
 
@@ -171,16 +172,16 @@ export function mountModelLab() {
     if (activeFam === 'faunus') {
       const out = 0.4 + (faunusFlags.derpy ? 1.65 : -0.15) + (faunusFlags.imb ? 0.80 : -0.35) + (faunusFlags.wall ? -1.10 : 0.25);
       metrics = [
-        { k: 'Base Rate', v: '+0.40%', cls: '' },
-        { k: 'Leaf Prediction', v: `${out >= 0 ? '+' : ''}${out.toFixed(2)}%`, cls: out >= 0 ? 'buy' : 'sell' },
-        { k: 'Branch', v: faunusFlags.wall ? 'Capped' : 'Expansion', cls: 'accent' },
+        { k: 'Starting point', v: '+0.40%', cls: '' },
+        { k: 'Forecast', v: `${out >= 0 ? '+' : ''}${out.toFixed(2)}%`, cls: out >= 0 ? 'buy' : 'sell' },
+        { k: 'Result', v: faunusFlags.wall ? 'Trimmed for wall' : (faunusFlags.derpy ? 'Strong buy' : 'Flat'), cls: 'accent' },
       ];
     } else if (activeFam === 'fortuna') {
       const probAt = (hr) => Math.min(0.98, (1 - Math.exp(-hr / (16 + fortunaBarrier * 420))) * Math.exp(-fortunaBarrier * 5.2));
       metrics = [
-        { k: 'Barrier', v: `+${(fortunaBarrier * 100).toFixed(1)}%`, cls: 'sell' },
-        { k: 'P(Touch 12h)', v: `${Math.round(probAt(12) * 100)}%`, cls: 'accent' },
-        { k: 'P(Touch 48h)', v: `${Math.round(probAt(48) * 100)}%`, cls: 'buy' },
+        { k: 'Target', v: `+${(fortunaBarrier * 100).toFixed(1)}%`, cls: 'sell' },
+        { k: 'In 12h', v: `${Math.round(probAt(12) * 100)}%`, cls: 'accent' },
+        { k: 'In 48h', v: `${Math.round(probAt(48) * 100)}%`, cls: 'buy' },
       ];
     }
     stripMetrics.innerHTML = metrics.map((m) => `<span>${m.k} <strong class="${m.cls}">${m.v}</strong></span>`).join('');
@@ -190,14 +191,13 @@ export function mountModelLab() {
     const f = FAMILIES.find((x) => x.id === activeFam);
     stageTitle.textContent = f.name;
     stageBadge.textContent = f.badge;
-    stageBadge.style.color = `var(${f.colorVar})`;
     stripHint.textContent = f.hint;
 
     if (activeFam === 'minerva') {
       stageControls.innerHTML = `
-        <button class="k-btn ${minervaTemp === 0.7 ? 'is-accent' : ''}" data-temp="0.7" type="button">Tight</button>
-        <button class="k-btn ${minervaTemp === 1.0 ? 'is-accent' : ''}" data-temp="1.0" type="button">Standard</button>
-        <button class="k-btn ${minervaTemp === 1.5 ? 'is-accent' : ''}" data-temp="1.5" type="button">High Vol</button>`;
+        <button class="k-btn ${minervaTemp === 0.7 ? 'is-accent' : ''}" data-temp="0.7" type="button">Calm</button>
+        <button class="k-btn ${minervaTemp === 1.0 ? 'is-accent' : ''}" data-temp="1.0" type="button">Normal</button>
+        <button class="k-btn ${minervaTemp === 1.5 ? 'is-accent' : ''}" data-temp="1.5" type="button">Volatile</button>`;
       stageControls.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
         minervaTemp = Number(b.dataset.temp);
         renderStageHeader();
@@ -206,8 +206,8 @@ export function mountModelLab() {
       stageControls.innerHTML = `
         <button class="k-btn ${janusVol === 0.7 ? 'is-buy' : ''}" data-vol="0.7" type="button">Calm</button>
         <button class="k-btn ${janusVol === 1.0 ? 'is-buy' : ''}" data-vol="1.0" type="button">Normal</button>
-        <button class="k-btn ${janusVol === 1.65 ? 'is-buy' : ''}" data-vol="1.65" type="button">Mayor Shock</button>
-        <button class="k-btn" id="obs-reroll-janus" type="button">Re-roll 128</button>`;
+        <button class="k-btn ${janusVol === 1.65 ? 'is-buy' : ''}" data-vol="1.65" type="button">Event</button>
+        <button class="k-btn" id="obs-reroll-janus" type="button">Run again</button>`;
       stageControls.querySelectorAll('[data-vol]').forEach((b) => b.addEventListener('click', () => {
         janusVol = Number(b.dataset.vol);
         buildJanus();
@@ -217,17 +217,17 @@ export function mountModelLab() {
       if (rBtn) rBtn.addEventListener('click', () => { janusSeed += 997; buildJanus(); });
     } else if (activeFam === 'faunus') {
       stageControls.innerHTML = `
-        <button class="k-btn ${faunusFlags.derpy ? 'is-buy' : ''}" data-flag="derpy" type="button">Derpy Lead &lt;=18h</button>
-        <button class="k-btn ${faunusFlags.imb ? 'is-buy' : ''}" data-flag="imb" type="button">Imb L5 &gt; +0.20</button>
-        <button class="k-btn ${faunusFlags.wall ? 'is-accent' : ''}" data-flag="wall" type="button">Ask Wall &gt;=65%</button>`;
+        <button class="k-btn ${faunusFlags.derpy ? 'is-buy' : ''}" data-flag="derpy" type="button">Mayor soon</button>
+        <button class="k-btn ${faunusFlags.imb ? 'is-buy' : ''}" data-flag="imb" type="button">Strong demand</button>
+        <button class="k-btn ${faunusFlags.wall ? 'is-sell' : ''}" data-flag="wall" type="button">Big sell wall</button>`;
       stageControls.querySelectorAll('[data-flag]').forEach((b) => b.addEventListener('click', () => {
+        faunusManual = true;
         faunusFlags[b.dataset.flag] = !faunusFlags[b.dataset.flag];
         renderStageHeader();
       }));
     } else if (activeFam === 'diana') {
-      stageControls.innerHTML = `<button class="k-btn is-sell" id="obs-diana-clear" type="button">${dianaHover >= 0 ? `Match: ${DIANA_ANALOGS[dianaHover].date}` : 'All 8 Analogs'}</button>`;
-      const cBtn = document.getElementById('obs-diana-clear');
-      if (cBtn) cBtn.addEventListener('click', () => { dianaHover = -1; renderStageHeader(); });
+      const idx = dianaHover >= 0 ? dianaHover : dianaAutoIdx;
+      stageControls.innerHTML = `<span class="k-mod-tag" id="obs-diana-label">Highlighting: ${DIANA_ANALOGS[idx].date}</span>`;
     } else if (activeFam === 'fortuna') {
       stageControls.innerHTML = `
         <button class="k-btn" data-bar="0.02" type="button">+2%</button>
@@ -239,7 +239,7 @@ export function mountModelLab() {
         updateStripMetrics();
       }));
     } else {
-      stageControls.innerHTML = `<button class="k-btn ${saturnShock ? 'is-accent' : ''}" id="obs-saturn-shock" type="button">${saturnShock ? 'Mayor Shock: ON' : 'Calm Regime'}</button>`;
+      stageControls.innerHTML = `<button class="k-btn ${saturnShock ? 'is-accent' : ''}" id="obs-saturn-shock" type="button">${saturnShock ? 'Mayor shock: On' : 'Calm market'}</button>`;
       const sBtn = document.getElementById('obs-saturn-shock');
       if (sBtn) sBtn.addEventListener('click', () => { saturnShock = !saturnShock; renderStageHeader(); });
     }
@@ -256,8 +256,8 @@ export function mountModelLab() {
 
   function setupCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = stageWrap.clientWidth - 32;
-    const h = stageWrap.clientHeight - 20;
+    const w = stageWrap.clientWidth - 36;
+    const h = stageWrap.clientHeight - 24;
     if (w <= 0 || h <= 0) return { w: 0, h: 0 };
     if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
       canvas.width = Math.max(1, Math.floor(w * dpr));
@@ -273,9 +273,9 @@ export function mountModelLab() {
     ctx.beginPath(); ctx.moveTo(splitX + 0.5, 8); ctx.lineTo(splitX + 0.5, h - 8); ctx.stroke();
 
     const layers = [
-      { x: 64, labels: ['Price', 'Spread', 'Imb L5', 'Mayor', 'Vol', 'Recov'] },
-      { x: (64 + (splitX - 52)) / 2, labels: ['', '', '', '', ''] },
-      { x: splitX - 52, labels: ['q10', 'q25', 'q50', 'q75', 'q90'] },
+      { x: 66, labels: ['Price', 'Spread', 'Demand', 'Mayor', 'Volume', 'Trend'] },
+      { x: (66 + (splitX - 54)) / 2, labels: ['', '', '', '', ''] },
+      { x: splitX - 54, labels: ['Low', 'Low-mid', 'Likely', 'High-mid', 'High'] },
     ];
     const nodePos = layers.map((L) => L.labels.map((lbl, i) => ({
       x: L.x,
@@ -290,13 +290,13 @@ export function mountModelLab() {
         B.forEach((b, j) => {
           const active = ((i + j) % 2 === 0);
           ctx.strokeStyle = active
-            ? (tk.isLight ? 'rgba(37, 99, 235, 0.26)' : 'rgba(110, 168, 254, 0.24)')
-            : (tk.isLight ? 'rgba(90, 98, 112, 0.18)' : 'rgba(50, 56, 68, 0.35)');
+            ? (tk.isLight ? 'rgba(37, 99, 235, 0.25)' : 'rgba(110, 168, 254, 0.22)')
+            : (tk.isLight ? 'rgba(90, 98, 112, 0.16)' : 'rgba(50, 56, 68, 0.32)');
           ctx.lineWidth = active ? 1.1 : 0.8;
           ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
 
           if (!reducedMotion() && active && ((i * 3 + j) % 3 === 0)) {
-            const u = ((t * 0.0007) + l * 0.45 + (i + j) * 0.13) % 1;
+            const u = ((t * 0.00065) + l * 0.45 + (i + j) * 0.13) % 1;
             ctx.fillStyle = tk.accent;
             ctx.fillRect(a.x + (b.x - a.x) * u - 1.5, a.y + (b.y - a.y) * u - 1.5, 3, 3);
           }
@@ -304,7 +304,7 @@ export function mountModelLab() {
       });
     }
 
-    ctx.font = '10px "JetBrains Mono", monospace';
+    ctx.font = '10px "Inter", sans-serif';
     nodePos.forEach((col, ci) => {
       col.forEach((n) => {
         ctx.fillStyle = tk.surface;
@@ -332,6 +332,7 @@ export function mountModelLab() {
 
     ctx.strokeStyle = tk.line;
     ctx.lineWidth = 1;
+    ctx.font = '10px "JetBrains Mono", monospace';
     ctx.fillStyle = tk.text3;
     ctx.textAlign = 'right';
     for (let k = 0; k <= 4; k++) {
@@ -382,12 +383,12 @@ export function mountModelLab() {
       ctx.fillRect(hx - 3, yOf(q50[idx]) - 3, 6, 6);
       ctx.fillStyle = tk.text;
       ctx.textAlign = 'left';
-      ctx.fillText(`H${idx + 1} · q10 ${(q10[idx] * 100).toFixed(1)}% · q50 ${(q50[idx] * 100).toFixed(1)}% · q90 +${(q90[idx] * 100).toFixed(1)}%`, x0 + 6, y0 + 12);
+      ctx.fillText(`Low ${(q10[idx] * 100).toFixed(1)}% · Likely ${(q50[idx] * 100).toFixed(1)}% · High +${(q90[idx] * 100).toFixed(1)}%`, x0 + 6, y0 + 12);
     }
   }
 
   function drawJanusStage(w, h, tk) {
-    if (janusAnim < 1) janusAnim = Math.min(1, janusAnim + 0.038);
+    if (janusAnim < 1) janusAnim = Math.min(1, janusAnim + 0.036);
     const histW = w * 0.21;
     const histBoxX = w - 108;
     const plotW = histBoxX - histW - 10;
@@ -482,22 +483,22 @@ export function mountModelLab() {
     ctx.beginPath(); ctx.moveTo(splitX + 0.5, 8); ctx.lineTo(splitX + 0.5, h - 8); ctx.stroke();
 
     const nodes = [
-      { id: 'r',   x: splitX * 0.50, y: 36,  lbl: 'Mayor Lead <= 18h', active: true },
-      { id: 'l1',  x: splitX * 0.32, y: 122, lbl: 'Imb L5 > +0.20', active: faunusFlags.derpy },
-      { id: 'r1',  x: splitX * 0.82, y: 122, lbl: 'Mean Reversion', active: !faunusFlags.derpy },
-      { id: 'l2',  x: splitX * 0.22, y: 210, lbl: 'Ask Wall >= 65%', active: faunusFlags.derpy && faunusFlags.imb },
-      { id: 'm2',  x: splitX * 0.58, y: 210, lbl: 'Thin Depth', active: faunusFlags.derpy && !faunusFlags.imb },
-      { id: 'r2',  x: splitX * 0.84, y: 210, lbl: 'Quiet Regime', active: !faunusFlags.derpy },
-      { id: 'lf1', x: splitX * 0.12, y: 300, lbl: 'CAP +1.75%', leaf: true, active: faunusFlags.derpy && faunusFlags.imb && faunusFlags.wall },
-      { id: 'lf2', x: splitX * 0.36, y: 300, lbl: 'UP +3.10%', leaf: true, active: faunusFlags.derpy && faunusFlags.imb && !faunusFlags.wall },
-      { id: 'lf3', x: splitX * 0.61, y: 300, lbl: 'DRIFT +1.65%', leaf: true, active: faunusFlags.derpy && !faunusFlags.imb },
-      { id: 'lf4', x: splitX * 0.86, y: 300, lbl: 'FLAT +0.15%', leaf: true, active: !faunusFlags.derpy },
+      { id: 'r',   x: splitX * 0.50, y: 36,  lbl: 'Mayor soon?', active: true },
+      { id: 'l1',  x: splitX * 0.32, y: 122, lbl: 'Strong demand?', active: faunusFlags.derpy },
+      { id: 'r1',  x: splitX * 0.82, y: 122, lbl: 'Normal week', active: !faunusFlags.derpy },
+      { id: 'l2',  x: splitX * 0.22, y: 210, lbl: 'Big sell wall?', active: faunusFlags.derpy && faunusFlags.imb },
+      { id: 'm2',  x: splitX * 0.58, y: 210, lbl: 'Light volume', active: faunusFlags.derpy && !faunusFlags.imb },
+      { id: 'r2',  x: splitX * 0.84, y: 210, lbl: 'Steady price', active: !faunusFlags.derpy },
+      { id: 'lf1', x: splitX * 0.12, y: 300, lbl: 'Trim +1.8%', leaf: true, active: faunusFlags.derpy && faunusFlags.imb && faunusFlags.wall },
+      { id: 'lf2', x: splitX * 0.36, y: 300, lbl: 'Buy +3.1%', leaf: true, active: faunusFlags.derpy && faunusFlags.imb && !faunusFlags.wall },
+      { id: 'lf3', x: splitX * 0.61, y: 300, lbl: 'Slow +1.7%', leaf: true, active: faunusFlags.derpy && !faunusFlags.imb },
+      { id: 'lf4', x: splitX * 0.86, y: 300, lbl: 'Flat +0.2%', leaf: true, active: !faunusFlags.derpy },
     ];
     const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
     const edges = [
-      ['r', 'l1', 'YES'], ['r', 'r1', 'NO'],
-      ['l1', 'l2', 'YES'], ['l1', 'm2', 'NO'], ['r1', 'r2', 'ALL'],
-      ['l2', 'lf1', 'YES'], ['l2', 'lf2', 'NO'], ['m2', 'lf3', ''], ['r2', 'lf4', ''],
+      ['r', 'l1', 'Yes'], ['r', 'r1', 'No'],
+      ['l1', 'l2', 'Yes'], ['l1', 'm2', 'No'], ['r1', 'r2', ''],
+      ['l2', 'lf1', 'Yes'], ['l2', 'lf2', 'No'], ['m2', 'lf3', ''], ['r2', 'lf4', ''],
     ];
 
     edges.forEach(([aId, bId, tag], idx) => {
@@ -512,22 +513,22 @@ export function mountModelLab() {
       ctx.bezierCurveTo(a.x, (a.y + b.y) / 2, b.x, (a.y + b.y) / 2, b.x, b.y - 13);
       ctx.stroke();
       if (on && !reducedMotion()) {
-        const u = ((t * 0.0009) + idx * 0.17) % 1;
+        const u = ((t * 0.00085) + idx * 0.17) % 1;
         ctx.fillStyle = tk.text;
         ctx.fillRect(a.x + (b.x - a.x) * u - 2, a.y + 13 + (b.y - a.y - 26) * u - 2, 4, 4);
       }
       ctx.restore();
       if (tag) {
         ctx.fillStyle = on ? tk.buy : tk.text3;
-        ctx.font = '9.5px "JetBrains Mono", monospace';
+        ctx.font = '10px "Inter", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(tag, (a.x + b.x) / 2, (a.y + b.y) / 2 - 3);
       }
     });
 
     nodes.forEach((n) => {
-      const bw = n.leaf ? 92 : 118;
-      const bh = 26;
+      const bw = n.leaf ? 92 : 114;
+      const bh = 27;
       ctx.fillStyle = n.active ? (n.leaf ? (tk.isLight ? 'rgba(15, 157, 118, 0.14)' : 'rgba(46, 230, 168, 0.16)') : tk.surface2) : tk.surface;
       ctx.strokeStyle = n.active ? tk.buy : tk.line;
       ctx.lineWidth = n.active ? 1.4 : 1;
@@ -536,7 +537,7 @@ export function mountModelLab() {
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = n.active ? tk.text : tk.text3;
-      ctx.font = '500 9.5px "JetBrains Mono", monospace';
+      ctx.font = n.leaf ? '500 10px "JetBrains Mono", monospace' : '500 10.5px "Inter", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(n.lbl, n.x, n.y + 3.5);
     });
@@ -546,18 +547,18 @@ export function mountModelLab() {
     const barMaxX = w - 74;
     const barAreaW = barMaxX - wx;
     const steps = [
-      { lbl: 'Base Rate', val: 0.40 },
-      { lbl: 'Election Lead', val: faunusFlags.derpy ? 1.65 : -0.15 },
-      { lbl: 'Book Imb L5', val: faunusFlags.imb ? 0.80 : -0.35 },
-      { lbl: 'Ask Wall Guard', val: faunusFlags.wall ? -1.10 : 0.25 },
+      { lbl: 'Starting point', val: 0.40 },
+      { lbl: 'Mayor coming', val: faunusFlags.derpy ? 1.65 : -0.15 },
+      { lbl: 'Buyer demand', val: faunusFlags.imb ? 0.80 : -0.35 },
+      { lbl: 'Sell wall check', val: faunusFlags.wall ? -1.10 : 0.25 },
     ];
     const total = steps.reduce((s, x) => s + x.val, 0);
-    steps.push({ lbl: 'Final Forecast', val: total, isTotal: true });
+    steps.push({ lbl: 'Final forecast', val: total, isTotal: true });
 
     ctx.fillStyle = tk.text2;
-    ctx.font = '600 10px "JetBrains Mono", monospace';
+    ctx.font = '500 11px "Inter", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('FEATURE ATTRIBUTION WATERFALL', wx, 22);
+    ctx.fillText('Why this forecast', wx, 22);
 
     const zeroX = wx + barAreaW * 0.28;
     const scale = (barAreaW * 0.66) / 3.4;
@@ -573,7 +574,7 @@ export function mountModelLab() {
 
       const col = st.isTotal ? tk.accent : (st.val >= 0 ? tk.buy : tk.loss);
       ctx.fillStyle = tk.text2;
-      ctx.font = '10.5px "JetBrains Mono", monospace';
+      ctx.font = '11px "Inter", sans-serif';
       ctx.textAlign = 'left';
       ctx.fillText(st.lbl, wx, y - 7);
 
@@ -585,6 +586,7 @@ export function mountModelLab() {
       ctx.globalAlpha = 1;
 
       ctx.fillStyle = col;
+      ctx.font = '500 10.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'right';
       ctx.fillText(`${st.val >= 0 ? '+' : ''}${st.val.toFixed(2)}%`, numColX, y + 14);
     });
@@ -597,10 +599,10 @@ export function mountModelLab() {
 
     const qx = splitX * 0.50;
     const qy = h * 0.49;
-    ctx.fillStyle = tk.text3;
-    ctx.font = '10px "JetBrains Mono", monospace';
+    ctx.fillStyle = tk.text2;
+    ctx.font = '500 11px "Inter", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('FAISS LATENT EMBEDDING (K=8)', 8, 18);
+    ctx.fillText('Closest past weeks', 8, 18);
 
     ctx.strokeStyle = tk.line;
     [48, 96, 144].forEach((rad) => {
@@ -616,27 +618,27 @@ export function mountModelLab() {
       const ay = a.y * (h - 48) + 28;
       if (mouse.x >= 0 && Math.hypot(mouse.x - ax, mouse.y - ay) < 16) newHover = i;
     });
-    if (newHover !== dianaHover) {
-      dianaHover = newHover;
-      const btn = document.getElementById('obs-diana-clear');
-      if (btn) btn.textContent = dianaHover >= 0 ? `Match: ${DIANA_ANALOGS[dianaHover].date}` : 'All 8 Analogs';
-    }
+    dianaHover = newHover;
+    const focusIdx = dianaHover >= 0 ? dianaHover : dianaAutoIdx;
+    const lblEl = document.getElementById('obs-diana-label');
+    if (lblEl) lblEl.textContent = `Showing match: ${DIANA_ANALOGS[focusIdx].date}`;
 
+    ctx.font = '10px "JetBrains Mono", monospace';
     DIANA_ANALOGS.forEach((a, i) => {
       const ax = a.x * (splitX - 24) + 12;
       const ay = a.y * (h - 48) + 28;
-      const hl = dianaHover === -1 || dianaHover === i;
+      const isFocus = focusIdx === i;
       ctx.strokeStyle = tk.sell;
-      ctx.globalAlpha = hl ? 0.52 : 0.1;
-      ctx.lineWidth = dianaHover === i ? 1.8 : 1;
+      ctx.globalAlpha = isFocus ? 0.85 : 0.22;
+      ctx.lineWidth = isFocus ? 1.8 : 1;
       ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(ax, ay); ctx.stroke();
       ctx.globalAlpha = 1;
 
-      ctx.fillStyle = hl ? tk.sell : tk.lineStrong;
+      ctx.fillStyle = isFocus ? tk.sell : tk.lineStrong;
       ctx.fillRect(ax - 3.5, ay - 3.5, 7, 7);
-      if (dianaHover === i) {
+      if (isFocus) {
         ctx.fillStyle = tk.text;
-        ctx.fillText(`${a.date} (d=${a.dist})`, ax + 9, ay + 3);
+        ctx.fillText(a.date, ax + 9, ay + 3);
       }
     });
 
@@ -648,17 +650,18 @@ export function mountModelLab() {
 
     const rx = splitX + 24;
     const rw = w - rx - 36;
-    const ry0 = 26;
+    const ry0 = 28;
     const ry1 = h - 26;
     const yOf = (v) => ry0 + (ry1 - ry0) * (1 - (v + 0.03) / 0.095);
     ctx.strokeStyle = tk.line;
     ctx.beginPath(); ctx.moveTo(rx, yOf(0)); ctx.lineTo(rx + rw, yOf(0)); ctx.stroke();
-    ctx.fillStyle = tk.text3;
-    ctx.fillText('MATCHED FORWARD TRAJECTORIES (+48H)', rx, 18);
+    ctx.fillStyle = tk.text2;
+    ctx.font = '500 11px "Inter", sans-serif';
+    ctx.fillText('What happened next (+48h)', rx, 18);
 
     const steps = 40;
     DIANA_ANALOGS.forEach((a, idx) => {
-      const hl = dianaHover === -1 || dianaHover === idx;
+      const isFocus = focusIdx === idx;
       ctx.save();
       ctx.beginPath();
       for (let i = 0; i <= steps; i++) {
@@ -669,9 +672,9 @@ export function mountModelLab() {
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.strokeStyle = tk.sell;
-      ctx.globalAlpha = dianaHover === idx ? 1 : (hl ? 0.45 : 0.08);
-      ctx.lineWidth = dianaHover === idx ? 2.2 : 1.25;
-      if (dianaHover === idx && tk.glow) { ctx.shadowColor = tk.sell; ctx.shadowBlur = 10; }
+      ctx.globalAlpha = isFocus ? 1 : 0.20;
+      ctx.lineWidth = isFocus ? 2.2 : 1.2;
+      if (isFocus && tk.glow) { ctx.shadowColor = tk.sell; ctx.shadowBlur = 10; }
       ctx.stroke();
       ctx.restore();
     });
@@ -786,7 +789,7 @@ export function mountModelLab() {
     ctx.fillText(`+${(fortunaBarrier * 100).toFixed(1)}%`, w - padR + 37, by + 3.5);
     ctx.fillStyle = tk.sell;
     ctx.textAlign = 'left';
-    ctx.fillText('DRAG TARGET BARRIER', padL + 8, by - 7);
+    ctx.fillText('Drag target', padL + 8, by - 7);
     ctx.restore();
   }
 
@@ -831,12 +834,12 @@ export function mountModelLab() {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.font = '10.5px "JetBrains Mono", monospace';
+    ctx.font = '500 11px "Inter", sans-serif';
     ctx.fillStyle = tk.buy;
     ctx.textAlign = 'left';
-    ctx.fillText('ACTUAL PRICE', padL + 8, padT + 14);
+    ctx.fillText('Actual price', padL + 8, padT + 14);
     ctx.fillStyle = tk.text2;
-    ctx.fillText('SATURN 1 RULE BASELINE (ZERO WEIGHTS)', padL + 112, padT + 14);
+    ctx.fillText('Simple baseline', padL + 104, padT + 14);
   }
 
   stageWrap.addEventListener('mousemove', (e) => {
@@ -847,6 +850,20 @@ export function mountModelLab() {
   stageWrap.addEventListener('mousedown', () => { mouse.down = true; });
   window.addEventListener('mouseup', () => { mouse.down = false; });
   stageWrap.addEventListener('mouseleave', () => { mouse.x = -1; mouse.y = -1; });
+
+  // Gentle auto-highlight timers when idle
+  const autoTimers = [];
+  if (!reducedMotion()) {
+    autoTimers.push(setInterval(() => {
+      if (document.hidden) return;
+      if (activeFam === 'diana' && dianaHover < 0) {
+        dianaAutoIdx = (dianaAutoIdx + 1) % DIANA_ANALOGS.length;
+      } else if (activeFam === 'faunus' && !faunusManual) {
+        faunusFlags.wall = !faunusFlags.wall;
+        renderStageHeader();
+      }
+    }, 3200));
+  }
 
   let rafId = null;
   function loop(t) {
@@ -866,7 +883,10 @@ export function mountModelLab() {
     rafId = requestAnimationFrame(loop);
   }
 
-  window.addEventListener('pagehide', () => { if (rafId) cancelAnimationFrame(rafId); });
+  window.addEventListener('pagehide', () => {
+    if (rafId) cancelAnimationFrame(rafId);
+    autoTimers.forEach((id) => clearInterval(id));
+  });
 
   buildJanus();
   renderRail();

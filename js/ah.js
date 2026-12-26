@@ -1,6 +1,6 @@
-// AH Arbitrage – GET /ah/flips. Pure-math live BIN upgrade & craft-cost arbitrage scanner.
-// Zero market logic in the browser (CLAUDE.md rule 2): renders worker-computed net profits,
-// AH fees, and expandable Bazaar component breakdowns with live local timestamps (rule 12).
+// Auction House Flips – GET /ah/flips + GET /ah/status.
+// Live-as-you-type filtering, one-click budget/profit presets, automatic 60s refresh while visible,
+// and direct schematic inspection.
 import { callWorker, WorkerUnreachableError } from './api.js';
 import { renderErrorState, classifyFailure } from './errors.js';
 import { mountStatusStrip, itemHref } from './shell.js';
@@ -17,12 +17,13 @@ const minNetEl = document.getElementById('ah-min-net');
 const maxCostEl = document.getElementById('ah-max-cost');
 const searchEl = document.getElementById('ah-search');
 const sortEl = document.getElementById('ah-sort');
-const refreshBtn = document.getElementById('ah-refresh');
-const sweepAnimBtn = document.getElementById('ah-sweep-anim-btn');
+const presetBtns = document.querySelectorAll('#ah-quick-filters [data-preset]');
 
 const factory = mountAhFactory();
 let currentKind = 'all';
 let ageTicker = null;
+let autoRefreshTimer = null;
+let debounceTimer = null;
 
 function startAgeTicker() {
   if (ageTicker) clearInterval(ageTicker);
@@ -39,10 +40,10 @@ function renderBreakdown(flip) {
   const rows = (flip.components || []).map((c) => {
     const labelHtml = c.isBazaar && c.id
       ? `<a href="${itemHref(c.id)}">${esc(c.label || itemLabel(c.id))}</a>`
-      : esc(c.label || c.id || 'Component');
+      : esc(c.label || c.id || 'Part');
     return `
       <tr>
-        <td class="key">${labelHtml} <span class="type-badge">${esc(c.source || 'bz')}</span></td>
+        <td class="key">${labelHtml} <span class="type-badge">${esc(c.isBazaar ? 'Bazaar' : 'Auction')}</span></td>
         <td class="num">${formatInt(c.qty)}</td>
         <td class="num">${formatCoins(c.unitCost)}</td>
         <td class="num">${formatCompact(c.totalCost)}</td>
@@ -51,17 +52,16 @@ function renderBreakdown(flip) {
 
   return `
     <details class="micro-details" style="margin-top:0.35rem;padding-top:0.35rem;border-top:none">
-      <summary>Breakdown (${formatInt((flip.components || []).length)} parts · fees ${formatCompact(flip.fees?.totalFees)})</summary>
+      <summary>Parts (${formatInt((flip.components || []).length)} · fees ${formatCompact(flip.fees?.totalFees)})</summary>
       <div class="table-wrap" style="margin-top:0.45rem"><div class="table-scroll">
         <table class="ledger book-ladder">
-          <thead><tr><th>Component</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>
+          <thead><tr><th>Part</th><th class="num">Qty</th><th class="num">Each</th><th class="num">Total</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div></div>
       <p class="dimmer" style="font-size:0.74rem;margin:0.45rem 0 0">
-        AH listing fee: ${formatCompact(flip.fees?.creationFee)} · Duration fee: ${formatCoins(flip.fees?.durationFee)} ·
-        Claim tax: ${formatCompact(flip.fees?.claimTax)} · Net proceeds: ${formatCompact(flip.fees?.netProceeds)}
-        ${flip.auctionUuid ? ` · Auction: <code>/viewauction ${esc(flip.auctionUuid)}</code>` : ''}
+        Listing fee: ${formatCompact(flip.fees?.creationFee)} · Claim tax: ${formatCompact(flip.fees?.claimTax)} · You keep: ${formatCompact(flip.fees?.netProceeds)}
+        ${flip.auctionUuid ? ` · <code>/viewauction ${esc(flip.auctionUuid)}</code>` : ''}
       </p>
     </details>`;
 }
@@ -72,18 +72,18 @@ function renderFlips(data) {
   const head = `
     <div class="card card-tight" style="margin-bottom:1rem">
       <div class="hero-figures">
-        <div class="stat"><span class="label">Flips matched</span><span class="value lg accent">${formatInt(data.totalMatched)}</span><p class="note">${formatInt(st.upgradeFlips)} upgrade · ${formatInt(st.craftFlips)} craft</p></div>
-        <div class="stat"><span class="label">BINs scanned</span><span class="value lg">${formatInt(st.binAuctions)}</span><p class="note">${formatInt(data.pagesScanned)} / ${formatInt(data.totalPages)} live pages${data.fullSweep ? ' · full AH' : ''}</p></div>
-        <div class="stat"><span class="label">Outliers filtered</span><span class="value lg">${formatInt(st.rejectedOutliers)}</span><p class="note">manipulation &amp; thin-book guard</p></div>
-        <div class="stat"><span class="label">Scan freshness</span><span class="value lg" data-live-ts="${data.scannedAt}">${esc(formatAge(data.scannedAt))}</span><p class="note">${esc(formatLocalShort(data.scannedAt))}${data.stale ? ' · stale cache' : ''}</p></div>
+        <div class="stat"><span class="label">Flips found</span><span class="value lg accent">${formatInt(data.totalMatched)}</span><p class="note">${formatInt(st.upgradeFlips)} upgrades · ${formatInt(st.craftFlips)} crafts</p></div>
+        <div class="stat"><span class="label">Auctions checked</span><span class="value lg">${formatInt(st.binAuctions)}</span><p class="note">${formatInt(data.pagesScanned)} / ${formatInt(data.totalPages)} pages</p></div>
+        <div class="stat"><span class="label">Filtered out</span><span class="value lg">${formatInt(st.rejectedOutliers)}</span><p class="note">outliers &amp; thin items skipped</p></div>
+        <div class="stat"><span class="label">Updated</span><span class="value lg" data-live-ts="${data.scannedAt}">${esc(formatAge(data.scannedAt))}</span><p class="note">${esc(formatLocalShort(data.scannedAt))}${data.stale ? ' · cached' : ''}</p></div>
       </div>
-      ${derpy ? '<p class="caveat" style="margin:0.6rem 0 0">Derpy QUAD_TAXES active – 4% AH claim tax applied on sales over 1M coins.</p>' : ''}
+      ${derpy ? '<p class="caveat" style="margin:0.6rem 0 0">Derpy tax is active – higher AH fees are already included in profit.</p>' : ''}
     </div>`;
 
   factory.setFlips(data.flips || []);
 
   if (!data.flips || !data.flips.length) {
-    slot.innerHTML = `${head}<p class="empty-state">No AH arbitrage flips match these filters right now.</p>`;
+    slot.innerHTML = `${head}<p class="empty-state">No flips match these filters right now.</p>`;
     startAgeTicker();
     return;
   }
@@ -92,7 +92,7 @@ function renderFlips(data) {
     const kindLabel = f.kind === 'craft_to_ah' ? 'craft' : 'upgrade';
     const inspectBtn = ` <button class="btn-link" type="button" data-inspect-flip="${idx}" style="font-size:0.72rem;margin-left:0.35rem">Inspect</button>`;
     const copyBtn = f.auctionUuid
-      ? ` <button class="btn-link" type="button" data-copy-auc="${esc(f.auctionUuid)}" style="font-size:0.72rem;margin-left:0.35rem">Copy /viewauction</button>`
+      ? ` <button class="btn-link" type="button" data-copy-auc="${esc(f.auctionUuid)}" style="font-size:0.72rem;margin-left:0.35rem">Copy command</button>`
       : '';
     return `
       <tr>
@@ -107,7 +107,7 @@ function renderFlips(data) {
           ${renderBreakdown(f)}
         </td>
         <td class="num">${formatCompact(f.buyCost)}<span class="why-line">base ${formatCompact(f.baseBinPrice)}</span></td>
-        <td class="num sell-c">${formatCompact(f.targetSellPrice)}<span class="why-line">after ${formatCompact(f.fees?.totalFees)} fees</span></td>
+        <td class="num sell-c">${formatCompact(f.targetSellPrice)}<span class="why-line">fees ${formatCompact(f.fees?.totalFees)}</span></td>
         <td class="num strong pos">+${formatCompact(f.netProfit)}</td>
         <td class="num pos">${formatPct(f.netRoi, 1)}</td>
         <td class="num">${formatInt(f.listingsCount)}<span class="why-line">${formatPct(f.bzBackedShare, 0)} BZ</span></td>
@@ -119,11 +119,11 @@ function renderFlips(data) {
     <div class="table-wrap"><div class="table-scroll">
       <table class="ledger">
         <thead><tr>
-          <th>Item &amp; component breakdown</th>
-          <th class="num">Buy / craft cost</th>
-          <th class="num">Target BIN</th>
-          <th class="num">Net profit</th>
-          <th class="num">Net ROI</th>
+          <th>Item &amp; parts</th>
+          <th class="num">Cost</th>
+          <th class="num">Sell price</th>
+          <th class="num">Profit</th>
+          <th class="num">Return</th>
           <th class="num">Listings</th>
         </tr></thead>
         <tbody>${rows}</tbody>
@@ -132,7 +132,7 @@ function renderFlips(data) {
   startAgeTicker();
 }
 
-async function load() {
+async function load({ silent = false } = {}) {
   const qs = new URLSearchParams({
     kind: currentKind,
     category: categoryEl.value,
@@ -144,17 +144,24 @@ async function load() {
   if (maxCost) qs.set('maxCost', String(maxCost));
   if (searchEl.value.trim()) qs.set('q', searchEl.value.trim());
 
-  slot.innerHTML = '<p class="loading-state">Scanning live BIN auctions&hellip;</p>';
+  if (!silent) slot.innerHTML = '<p class="loading-state">Scanning live auctions&hellip;</p>';
   try {
     const { status, body } = await callWorker(`/ah/flips?${qs.toString()}`);
     if (status !== 200) {
-      renderErrorState(slot, classifyFailure(null, body) || 'unknown', { what: 'The AH scanner' });
+      if (!silent) renderErrorState(slot, classifyFailure(null, body) || 'unknown', { what: 'Auction House flips' });
       return;
     }
     renderFlips(body);
   } catch (err) {
-    renderErrorState(slot, err instanceof WorkerUnreachableError ? 'unreachable' : 'unknown', { what: 'The AH scanner' });
+    if (!silent) {
+      renderErrorState(slot, err instanceof WorkerUnreachableError ? 'unreachable' : 'unknown', { what: 'Auction House flips' });
+    }
   }
+}
+
+function scheduleLoad() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => load(), 240);
 }
 
 kindTabs.forEach((btn) => {
@@ -165,15 +172,25 @@ kindTabs.forEach((btn) => {
   });
 });
 
-[categoryEl, minNetEl, maxCostEl, searchEl, sortEl].forEach((el) => {
-  el.addEventListener('change', load);
+[categoryEl, sortEl].forEach((el) => el.addEventListener('change', () => load()));
+[minNetEl, maxCostEl, searchEl].forEach((el) => el.addEventListener('input', () => {
+  presetBtns.forEach((b) => b.classList.remove('is-active'));
+  scheduleLoad();
+}));
+
+presetBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    presetBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
+    const p = btn.dataset.preset;
+    minNetEl.value = '';
+    maxCostEl.value = '';
+    if (p === 'under25m') maxCostEl.value = '25m';
+    else if (p === 'under100m') maxCostEl.value = '100m';
+    else if (p === 'profit1m') minNetEl.value = '1m';
+    else if (p === 'profit5m') minNetEl.value = '5m';
+    load();
+  });
 });
-refreshBtn.addEventListener('click', () => {
-  factory.animateSweep();
-  load();
-  loadAhStatus();
-});
-if (sweepAnimBtn) sweepAnimBtn.addEventListener('click', () => factory.animateSweep());
 
 slot.addEventListener('click', (e) => {
   const inspect = e.target.closest('[data-inspect-flip]');
@@ -192,15 +209,29 @@ slot.addEventListener('click', (e) => {
     }).catch(() => {});
   }
 });
-window.addEventListener('pagehide', () => { if (ageTicker) clearInterval(ageTicker); });
 
-async function loadAhStatus() {
+async function loadAhStatus({ animate = false } = {}) {
   try {
     const { status, body } = await callWorker('/ah/status');
-    if (status === 200 && body) factory.setStatus(body);
+    if (status === 200 && body) {
+      factory.setStatus(body);
+      if (animate) factory.animateSweep();
+    }
   } catch {}
 }
 
+autoRefreshTimer = setInterval(() => {
+  if (document.hidden) return;
+  load({ silent: true });
+  loadAhStatus({ animate: true });
+}, 60_000);
+
+window.addEventListener('pagehide', () => {
+  if (ageTicker) clearInterval(ageTicker);
+  if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+  clearTimeout(debounceTimer);
+});
+
 mountStatusStrip(document.getElementById('status-strip'));
 load();
-loadAhStatus();
+loadAhStatus({ animate: true });
