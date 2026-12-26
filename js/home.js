@@ -5,6 +5,7 @@ import { callWorker } from './api.js';
 import { classifyFailure, failureText } from './errors.js';
 import { loadSnapshot } from './catalog.js';
 import { mountStatusStrip, itemHref, startAgeTicker } from './shell.js';
+import { mountLaunchShowcase } from './launch.js';
 import {
   formatCoins, formatCompact, formatInt, formatPct, formatPctSigned, formatAge,
   formatFillMinutes, formatHoldDays, methodLabel, itemLabel, esc, signClass,
@@ -17,6 +18,7 @@ const moversSlot = document.getElementById('movers-slot');
 const summarySlot = document.getElementById('market-summary');
 
 const strip = mountStatusStrip(document.getElementById('status-strip'));
+mountLaunchShowcase();
 
 /* --- Signals ---------------------------------------------------------------------------------- */
 
@@ -158,7 +160,24 @@ loadSignals().then(({ all, meta, failures }) => {
 loadSnapshot().then((snap) => {
   renderMarket(snap);
   startAgeTicker(summarySlot);
+  const bzEl = document.getElementById('tele-bz-count');
+  const mEl = document.getElementById('tele-mayor');
+  const tEl = document.getElementById('tele-tax');
+  if (bzEl) bzEl.textContent = formatInt(Object.keys(snap.products || {}).length);
+  if (mEl) mEl.textContent = snap.mayor && snap.mayor.name ? snap.mayor.name : 'Base';
+  if (tEl) tEl.textContent = `Bazaar tax ${formatPct(snap.taxRate, 2)}`;
 }).catch(() => {
   moversSlot.innerHTML = `<p class="error-state">${esc(failureText('unreachable'))}</p>`;
   summarySlot.innerHTML = `<p class="dim" style="margin:0">${esc(failureText('unreachable'))}</p>`;
 });
+
+callWorker('/ah/status').then(({ status, body }) => {
+  if (status !== 200 || !body) return;
+  const ahEl = document.getElementById('tele-ah-count');
+  const subEl = document.getElementById('tele-ah-sub');
+  const liveCount = body.latestLive?.auctionsCount || body.totals?.uniqueRawArchived || 0;
+  if (ahEl && liveCount > 0) ahEl.textContent = formatInt(liveCount);
+  if (subEl && body.latestLive) {
+    subEl.textContent = `${formatInt(body.latestLive.pagesFetched)}/${formatInt(body.latestLive.totalPages)} pages · 5m lossless`;
+  }
+}).catch(() => {});

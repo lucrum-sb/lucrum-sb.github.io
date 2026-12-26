@@ -8,6 +8,7 @@ import {
   formatCoins, formatCompact, formatInt, formatPct, formatAge, formatLocalShort, itemLabel, esc,
 } from './format.js';
 import { parseCoins } from './settings.js';
+import { mountAhFactory } from './ahSchematic.js';
 
 const slot = document.getElementById('ah-slot');
 const kindTabs = document.querySelectorAll('#ah-kind-tabs .tab');
@@ -17,7 +18,9 @@ const maxCostEl = document.getElementById('ah-max-cost');
 const searchEl = document.getElementById('ah-search');
 const sortEl = document.getElementById('ah-sort');
 const refreshBtn = document.getElementById('ah-refresh');
+const sweepAnimBtn = document.getElementById('ah-sweep-anim-btn');
 
+const factory = mountAhFactory();
 let currentKind = 'all';
 let ageTicker = null;
 
@@ -77,21 +80,24 @@ function renderFlips(data) {
       ${derpy ? '<p class="caveat" style="margin:0.6rem 0 0">Derpy QUAD_TAXES active – 4% AH claim tax applied on sales over 1M coins.</p>' : ''}
     </div>`;
 
+  factory.setFlips(data.flips || []);
+
   if (!data.flips || !data.flips.length) {
     slot.innerHTML = `${head}<p class="empty-state">No AH arbitrage flips match these filters right now.</p>`;
     startAgeTicker();
     return;
   }
 
-  const rows = data.flips.map((f) => {
+  const rows = data.flips.map((f, idx) => {
     const kindLabel = f.kind === 'craft_to_ah' ? 'craft' : 'upgrade';
+    const inspectBtn = ` <button class="btn-link" type="button" data-inspect-flip="${idx}" style="font-size:0.72rem;margin-left:0.35rem">Inspect</button>`;
     const copyBtn = f.auctionUuid
       ? ` <button class="btn-link" type="button" data-copy-auc="${esc(f.auctionUuid)}" style="font-size:0.72rem;margin-left:0.35rem">Copy /viewauction</button>`
       : '';
     return `
       <tr>
         <td class="key">
-          <span>${esc(f.itemName || f.itemTag)}</span>${copyBtn}
+          <span>${esc(f.itemName || f.itemTag)}</span>${inspectBtn}${copyBtn}
           <span class="why-line">
             <span class="type-badge">${esc(kindLabel)}</span>
             <span class="type-badge">${esc(f.category || 'misc')}</span>
@@ -162,8 +168,19 @@ kindTabs.forEach((btn) => {
 [categoryEl, minNetEl, maxCostEl, searchEl, sortEl].forEach((el) => {
   el.addEventListener('change', load);
 });
-refreshBtn.addEventListener('click', load);
+refreshBtn.addEventListener('click', () => {
+  factory.animateSweep();
+  load();
+  loadAhStatus();
+});
+if (sweepAnimBtn) sweepAnimBtn.addEventListener('click', () => factory.animateSweep());
+
 slot.addEventListener('click', (e) => {
+  const inspect = e.target.closest('[data-inspect-flip]');
+  if (inspect) {
+    factory.selectFlip(Number(inspect.dataset.inspectFlip));
+    return;
+  }
   const btn = e.target.closest('[data-copy-auc]');
   if (!btn) return;
   const cmd = `/viewauction ${btn.dataset.copyAuc}`;
@@ -177,5 +194,13 @@ slot.addEventListener('click', (e) => {
 });
 window.addEventListener('pagehide', () => { if (ageTicker) clearInterval(ageTicker); });
 
+async function loadAhStatus() {
+  try {
+    const { status, body } = await callWorker('/ah/status');
+    if (status === 200 && body) factory.setStatus(body);
+  } catch {}
+}
+
 mountStatusStrip(document.getElementById('status-strip'));
 load();
+loadAhStatus();

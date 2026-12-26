@@ -16,9 +16,11 @@
   />
   <link rel="stylesheet" href="css/main.css" />
   <link rel="stylesheet" href="css/app.css" />
-
+  <link rel="stylesheet" href="css/showcase.css" />
 </head>
 <body data-base="">
+  <div class="scroll-progress" id="scroll-progress"></div>
+
   <div class="topbar">
     <div class="topbar-inner">
       <a class="wordmark" href="index.html"><span class="tick">&#9642;</span> Lucrum</a>
@@ -48,19 +50,172 @@
     </div>
   </div>
 
+  <!-- Choice A: Full-Bleed Kinetic Launch Hero -->
+  <section class="launch-hero" id="launch-hero">
+    <div class="launch-hero-bg">
+      <canvas id="launch-hero-canvas"></canvas>
+    </div>
+    <div class="launch-hero-inner">
+      <div class="launch-hero-left">
+        <div class="launch-eyebrow"><span class="launch-eyebrow-bar"></span><span>Hypixel SkyBlock Market Engine</span></div>
+        <h1 class="launch-h1">Bazaar intelligence,<br><span class="dim">measured to the coin.</span></h1>
+        <p class="launch-sub">
+          Six forecast model families, 24 live order-book features, and pure-math Auction House decomposition – synced directly with your in-game Fabric HUD.
+        </p>
+        <div class="launch-actions">
+          <a class="launch-btn-primary" href="plan/">Open Planner</a>
+          <a class="launch-btn-ghost" href="models/">Inspect Models</a>
+          <button class="launch-btn-ghost" id="launch-pulse-btn" type="button">Pulse Feed</button>
+        </div>
+      </div>
+
+      <div class="launch-hero-right">
+        <div class="launch-telemetry">
+          <div class="launch-tele-head">
+            <span>LIVE WORKER TELEMETRY</span>
+            <strong id="launch-cursor-readout">LIVE ENGINE</strong>
+          </div>
+          <div class="launch-tele-grid">
+            <div class="launch-tele-cell">
+              <div class="launch-tele-k">Bazaar Products</div>
+              <div class="launch-tele-v buy" id="tele-bz-count">&ndash;</div>
+              <div class="launch-tele-sub">24 book features · 5m bars</div>
+            </div>
+            <div class="launch-tele-cell">
+              <div class="launch-tele-k">Model Families</div>
+              <div class="launch-tele-v accent">6</div>
+              <div class="launch-tele-sub">Neural · GBDT · FAISS · MC</div>
+            </div>
+            <div class="launch-tele-cell">
+              <div class="launch-tele-k">Live AH Archive</div>
+              <div class="launch-tele-v sell" id="tele-ah-count">&ndash;</div>
+              <div class="launch-tele-sub" id="tele-ah-sub">Full-AH 5m lossless sweep</div>
+            </div>
+            <div class="launch-tele-cell">
+              <div class="launch-tele-k">Active Mayor</div>
+              <div class="launch-tele-v" id="tele-mayor">&ndash;</div>
+              <div class="launch-tele-sub" id="tele-tax">Bazaar tax resolved live</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="launch-spec-band">
+    <div class="launch-spec-inner">
+      <span><strong>Minerva</strong> 34-horizon neural quantiles</span>
+      <span><strong>Janus</strong> 128-path Monte Carlo rollouts</span>
+      <span><strong>Faunus</strong> 511-leaf election-aware GBDT</span>
+      <span><strong>Diana</strong> FAISS analog retrieval</span>
+    </div>
+  </div>
+
   <div class="shell">
     <div class="status-strip" id="status-strip"></div>
 
     <main>
-      <div class="page-head">
-        <div>
-          <h1>Overview</h1>
-          <p class="sub">
-            Lucrum picks bazaar trades, sizes the entry and exit, and says when to close. The worker computes every figure; this site only draws them.
-          </p>
+      <!-- Interactive Engine Showcase (Choice A Modules) -->
+      <section style="margin-bottom:2rem">
+        <div class="launch-section-head">
+          <div>
+            <div class="launch-kicker">Interactive Architecture</div>
+            <h2>How the engine thinks</h2>
+          </div>
+          <span class="mono dimmer" style="font-size:0.72rem">Drag sliders, inject walls, or switch planner modes below</span>
         </div>
-      </div>
 
+        <div class="launch-bento">
+          <article class="k-module" data-spot>
+            <div class="k-mod-head">
+              <div class="k-mod-title"><span class="k-mod-num">01</span><span>Janus – 128-Path Joint Simulator</span></div>
+              <span class="k-mod-tag">5m + 2h dual clock</span>
+            </div>
+            <div class="k-canvas-box"><canvas id="launch-janus-canvas"></canvas></div>
+            <div class="k-controls">
+              <div class="k-stat-row">
+                <span>P50 <strong class="buy" id="launch-janus-p50">+2.4%</strong></span>
+                <span>P90 <strong class="accent" id="launch-janus-p90">+5.8%</strong></span>
+                <span>Touch +3% <strong class="sell" id="launch-janus-touch">68%</strong></span>
+              </div>
+              <button class="k-btn is-buy" id="launch-reroll-btn" type="button">Re-roll 128</button>
+            </div>
+          </article>
+
+          <article class="k-module" data-spot>
+            <div class="k-mod-head">
+              <div class="k-mod-title"><span class="k-mod-num">02</span><span>Election Lead Safety (Faunus vs Saturn)</span></div>
+              <span class="k-mod-tag" id="launch-mayor-tag">ELECTION IN 18H</span>
+            </div>
+            <div class="k-canvas-box"><canvas id="launch-election-canvas"></canvas></div>
+            <div class="k-controls">
+              <div class="k-slider-wrap">
+                <span>Lead</span>
+                <input class="k-slider" id="launch-election-slider" type="range" min="0" max="100" value="68" />
+              </div>
+              <div class="k-stat-row">
+                <span>Faunus <strong class="buy" id="launch-faunus-err">0.9% MAE</strong></span>
+                <span>Saturn <strong class="sell" id="launch-saturn-err">4.6% MAE</strong></span>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="launch-bento-rev">
+          <article class="k-module" data-spot>
+            <div class="k-mod-head">
+              <div class="k-mod-title"><span class="k-mod-num">03</span><span>Ask Wall Guard (ask_wall_ratio &gt;= 0.65)</span></div>
+              <span class="k-mod-tag" id="launch-wall-policy">POLICY: NORMAL</span>
+            </div>
+            <div class="k-mini-book" id="launch-mini-book"></div>
+            <div class="k-controls">
+              <div class="k-stat-row">
+                <span>Wall Share <strong class="sell" id="launch-wall-ratio">31%</strong></span>
+                <span>Size Cap <strong class="buy" id="launch-wall-cap">100%</strong></span>
+              </div>
+              <button class="k-btn" id="launch-wall-btn" type="button">Inject Whale Wall</button>
+            </div>
+          </article>
+
+          <article class="k-module" data-spot>
+            <div class="k-mod-head">
+              <div class="k-mod-title"><span class="k-mod-num">04</span><span>Linked Planner – Capital Routing</span></div>
+              <span class="k-mod-tag" id="launch-mode-tag">MODE: ACTIVE</span>
+            </div>
+            <div class="k-canvas-box"><canvas id="launch-flow-canvas"></canvas></div>
+            <div class="k-controls">
+              <div style="display:flex;gap:5px" id="launch-mode-btns">
+                <button class="k-btn is-active" data-mode="active" type="button">Active</button>
+                <button class="k-btn" data-mode="directional" type="button">Directional</button>
+                <button class="k-btn" data-mode="away" type="button">Away</button>
+              </div>
+              <div class="k-stat-row">
+                <span>Horizon <strong class="buy" id="launch-flow-net">Active flip</strong></span>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="k-bridge">
+          <div>
+            <div class="k-bridge-label">Web Terminal</div>
+            <div class="k-bridge-title">Plan, audit &amp; backtest</div>
+            <div class="k-bridge-meta">GET /me/plan · ?etag= 30s sync · FIFO ledger</div>
+          </div>
+          <div class="k-conduit">
+            <div class="k-conduit-line"></div>
+            <span>JSON CONTRACT</span>
+            <div class="k-conduit-line"></div>
+          </div>
+          <div style="text-align:right">
+            <div class="k-bridge-label">Fabric Mod (MC 26.1.2)</div>
+            <div class="k-bridge-title">Next-step HUD &amp; one-key copy</div>
+            <div class="k-bridge-meta">outbox.jsonl · /lucrum plan · zero guessed prices</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Worker Overview (Real State Only) -->
       <div id="hero-slot"><p class="loading-state">Loading the best-scoring signal&hellip;</p></div>
 
       <div class="overview-grid" style="margin-top:1.5rem">
@@ -88,20 +243,20 @@
               <span>Signals<span class="desc">Position, spread and NPC trades</span></span>
               <span class="arrow">&rarr;</span>
             </a>
+            <a class="quick-link" href="ah/">
+              <span>AH Arbitrage<span class="desc">Factory NBT decomposition &amp; live BIN scanner</span></span>
+              <span class="arrow">&rarr;</span>
+            </a>
+            <a class="quick-link" href="models/">
+              <span>Models<span class="desc">Interactive 6-family visualiser &amp; holdout scores</span></span>
+              <span class="arrow">&rarr;</span>
+            </a>
             <a class="quick-link" href="craft/">
               <span>Craft<span class="desc">Recipe trees, priced at what fills</span></span>
               <span class="arrow">&rarr;</span>
             </a>
-            <a class="quick-link" href="shards/">
-              <span>Shards<span class="desc">Every shard and every fusion</span></span>
-              <span class="arrow">&rarr;</span>
-            </a>
-            <a class="quick-link" href="calendar/">
-              <span>Calendar<span class="desc">Resolved event windows, counting down</span></span>
-              <span class="arrow">&rarr;</span>
-            </a>
-            <a class="quick-link" href="account/">
-              <span>Portfolio<span class="desc">Your planned and actual positions</span></span>
+            <a class="quick-link" href="plan/">
+              <span>Plan<span class="desc">Linked capital planner &amp; FIFO trade ledger</span></span>
               <span class="arrow">&rarr;</span>
             </a>
             <a class="quick-link" href="status/">

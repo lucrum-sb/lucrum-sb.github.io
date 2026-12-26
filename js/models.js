@@ -3,10 +3,12 @@
 // scoreboard, family version ladders, and complete technical specs (docs/CONTRACTS.md).
 import { callWorker } from './api.js';
 import './shell.js'; // the header: theme toggle, search, table labels on phones
+import { mountModelLab } from './modelLab.js';
 import { renderErrorState, classifyFailure } from './errors.js';
 import { formatInt, formatCompact, formatLocalTime, formatPct, formatPctSigned, signClass, modelName, esc } from './format.js';
 
 const body = document.getElementById('models-body');
+mountModelLab();
 let mainChart = null;
 let payload = null;
 

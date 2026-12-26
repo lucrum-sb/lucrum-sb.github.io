@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <link rel="stylesheet" href="../css/main.css" />
   <link rel="stylesheet" href="../css/app.css" />
-
+  <link rel="stylesheet" href="../css/showcase.css" />
 </head>
 <body data-base="../">
   <div class="topbar">
@@ -59,6 +59,41 @@
           </p>
         </div>
       </div>
+
+      <!-- Choice B: Interactive 6-Family Model Architecture Visualiser -->
+      <section class="obs-grid" aria-label="Interactive model family visualiser">
+        <aside class="obs-rail">
+          <div class="obs-rail-head">
+            <span>How Each Family Works</span>
+            <span>6</span>
+          </div>
+          <div class="obs-rail-list" id="obs-family-list"></div>
+          <div class="obs-rail-foot">
+            <span>ARCHITECTURE LAB</span>
+            <strong>Live interactive mechanics</strong>
+            <span>Select a family to inspect how it forms a forecast.</span>
+          </div>
+        </aside>
+
+        <section class="obs-stage">
+          <div class="obs-stage-head">
+            <div class="obs-stage-title">
+              <h2 id="obs-stage-title">Minerva</h2>
+              <span class="obs-stage-badge" id="obs-stage-badge">NEURAL · 34 HORIZONS · NON-CROSSING QUANTILES</span>
+            </div>
+            <div class="obs-stage-controls" id="obs-stage-controls"></div>
+          </div>
+
+          <div class="obs-canvas-wrap" id="obs-canvas-wrap">
+            <canvas id="obs-canvas"></canvas>
+          </div>
+
+          <div class="obs-stage-strip">
+            <div class="obs-strip-metrics" id="obs-strip-metrics"></div>
+            <span class="dimmer" id="obs-strip-hint">Hover canvas to inspect</span>
+          </div>
+        </section>
+      </section>
 
       <div id="models-body"><p class="loading-state">Loading the models&hellip;</p></div>
     </main>

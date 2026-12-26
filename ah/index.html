@@ -14,6 +14,7 @@
   />
   <link rel="stylesheet" href="../css/main.css" />
   <link rel="stylesheet" href="../css/app.css" />
+  <link rel="stylesheet" href="../css/showcase.css" />
 </head>
 <body data-base="../">
   <div class="topbar">
@@ -65,6 +66,36 @@
           </div>
         </div>
       </div>
+
+      <!-- Choice D: Factory-Esque Live AH Decomposition Schematic -->
+      <section class="ah-factory-panel" aria-label="Live AH decomposition schematic">
+        <div class="ah-factory-head">
+          <div class="ah-factory-title">
+            <span class="label">Live Decomposition Schematic</span>
+            <span class="ah-factory-sub">Select a top flip or click Inspect on any row below</span>
+          </div>
+          <div class="ah-factory-tabs" id="ah-factory-tabs"></div>
+        </div>
+        <div class="ah-schematic-wrap" id="ah-schematic-wrap">
+          <canvas id="ah-schematic-canvas"></canvas>
+        </div>
+        <div class="ah-factory-strip" id="ah-factory-strip">
+          <span>Loading live AH flips…</span>
+          <span>ZERO ML · PURE MATH</span>
+        </div>
+      </section>
+
+      <!-- Live 47-Page Lossless AH Collector Matrix -->
+      <section class="ah-collector-card" aria-label="Lossless AH collector status">
+        <div class="ah-collector-top">
+          <div>
+            <span class="label" style="display:inline;margin-right:10px">Lossless AH Collector (*/5m)</span>
+            <span class="mono dimmer" id="ah-collector-meta" style="font-size:0.7rem">Loading sweep telemetry…</span>
+          </div>
+          <button class="k-btn is-accent" id="ah-sweep-anim-btn" type="button">Replay Sweep</button>
+        </div>
+        <div class="ah-page-matrix" id="ah-page-matrix"></div>
+      </section>
 
       <section class="card card-tight" style="margin-bottom:1rem">
         <div class="ledger-filters" style="margin-bottom:0">
