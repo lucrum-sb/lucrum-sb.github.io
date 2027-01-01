@@ -62,6 +62,32 @@ export function mountLaunchShowcase() {
     updateScroll();
   }
 
+  // Tabbed engine showcase switcher (single compact stage instead of 4 stacked bento cards)
+  const showcaseTabs = document.querySelectorAll('#showcase-tabs [data-pane]');
+  const showcasePanes = document.querySelectorAll('.showcase-pane[data-pane]');
+  if (showcaseTabs.length && showcasePanes.length) {
+    const activatePane = (pane) => {
+      showcaseTabs.forEach((b) => {
+        const active = b.dataset.pane === pane;
+        b.setAttribute('aria-pressed', String(active));
+        b.setAttribute('aria-selected', String(active));
+      });
+      showcasePanes.forEach((el) => {
+        el.hidden = el.dataset.pane !== pane;
+      });
+      // Immediately repaint newly visible canvases so there is never a blank frame
+      requestAnimationFrame(() => {
+        const tk = tokens();
+        if (pane === 'election') drawElection(tk);
+        if (pane === 'janus') drawJanus(tk);
+        if (pane === 'flow') drawFlow(performance.now(), tk);
+      });
+    };
+    showcaseTabs.forEach((btn) => {
+      btn.addEventListener('click', () => activatePane(btn.dataset.pane));
+    });
+  }
+
   document.querySelectorAll('[data-spot]').forEach((card) => {
     card.addEventListener('mousemove', (e) => {
       const r = card.getBoundingClientRect();

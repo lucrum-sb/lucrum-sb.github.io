@@ -15,7 +15,7 @@ const TYPES = ['position', 'spread', 'craft', 'event'];
 const heroSlot = document.getElementById('hero-slot');
 const topSlot = document.getElementById('top-slot');
 const moversSlot = document.getElementById('movers-slot');
-const summarySlot = document.getElementById('market-summary');
+const moversAllLink = document.getElementById('movers-all-link');
 
 const strip = mountStatusStrip(document.getElementById('status-strip'));
 mountLaunchShowcase();
@@ -50,9 +50,8 @@ function renderHero(best) {
     <section class="hero-signal">
       <div class="hero-top">
         <div>
-          <span class="label">Best scoring right now</span>
-          <h2 style="margin-top:0.25rem"><a href="${itemHref(best.item)}">${esc(itemLabel(best.item))}</a></h2>
-          <span class="hero-item-id">${esc(best.item)}</span>
+          <span class="label">Top opportunity right now</span>
+          <h2 style="margin-top:0.2rem"><a href="${itemHref(best.item)}">${esc(itemLabel(best.item))}</a></h2>
         </div>
         <div class="tabs">
           <span class="type-badge">${esc(best.type)}</span>
@@ -72,12 +71,10 @@ function renderHero(best) {
 }
 
 function renderTop(signals, failures) {
-  const rows = signals.slice(1, 8);
+  const rows = signals.slice(1, 6);
   const failed = Object.keys(failures);
   const note = failed.length
-    ? `<p class="dimmer" style="font-size:0.75rem;margin-top:0.6rem">No completed pass for ${
-      esc(failed.join(', '))
-    } yet – those types are omitted rather than shown as empty.</p>`
+    ? `<p class="dimmer" style="font-size:0.74rem;margin-top:0.5rem">Pending pass: ${esc(failed.join(', '))}.</p>`
     : '';
   if (!rows.length) {
     topSlot.innerHTML = `<p class="empty-state">Nothing else clears the scoring threshold right now.</p>${note}`;
@@ -86,67 +83,60 @@ function renderTop(signals, failures) {
   topSlot.innerHTML = `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger">
       <thead><tr>
-        <th>Item</th><th>Type</th><th class="num">Net / unit</th>
+        <th>Item</th><th class="num">Net / unit</th>
         <th class="num">Margin</th><th class="num">Score</th>
       </tr></thead>
       <tbody>${rows.map((s) => `
         <tr>
-          <td class="key"><a href="${itemHref(s.item)}">${esc(itemLabel(s.item))}</a>
-            <span class="why-line">${esc(s.why)}</span></td>
-          <td>${esc(s.type)}</td>
+          <td class="key">
+            <a href="${itemHref(s.item)}" title="${esc(s.item)}">${esc(itemLabel(s.item))}</a>
+            <span class="row-flag">${esc(s.type)}</span>
+            <span class="why-line why-clamp" title="${esc(s.why)}">${esc(s.why)}</span>
+          </td>
           <td class="num ${signClass(s.netPerUnit)}">${formatCoins(s.netPerUnit)}</td>
           <td class="num ${signClass(s.marginPct)}">${formatPctSigned(s.marginPct)}</td>
-          <td class="num">${s.score.toFixed(2)}</td>
+          <td class="num strong">${s.score.toFixed(2)}</td>
         </tr>`).join('')}
       </tbody>
     </table></div></div>
-    <p style="margin-top:0.6rem"><a href="signals/">All signals &rarr;</a></p>
     ${note}`;
 }
 
 /* --- Market ------------------------------------------------------------------------------------ */
 
+function fmtSpreadClean(v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return '–';
+  if (Math.abs(v) >= 5) return `${v > 0 ? '>' : '<-'}500%`;
+  return formatPctSigned(v, 1);
+}
+
 function renderMarket(snap) {
   const products = snap.products || {};
   const ids = Object.keys(products);
   strip.update({ taxRate: snap.taxRate, mayor: snap.mayor });
+  if (moversAllLink) moversAllLink.textContent = `Browse all ${formatInt(ids.length)} →`;
 
   const movers = ids
     .map((id) => ({ id, ...products[id] }))
     .sort((a, b) => (b.sellMovingWeek || 0) - (a.sellMovingWeek || 0))
-    .slice(0, 8);
+    .slice(0, 5);
 
   moversSlot.innerHTML = `
     <div class="table-wrap"><div class="table-scroll"><table class="ledger">
       <thead><tr>
-        <th>Item</th><th class="num">Instant buy</th><th class="num">Instant sell</th>
-        <th class="num">Spread %</th><th class="num">Sold / week</th>
+        <th>Item</th><th class="num">Buy</th><th class="num">Sell</th>
+        <th class="num col-md">Spread</th><th class="num">Sold / wk</th>
       </tr></thead>
       <tbody>${movers.map((p) => `
         <tr>
-          <td class="key"><a href="${itemHref(p.id)}">${esc(itemLabel(p.id))}</a>
-            <span class="why-line">${esc(p.id)}</span></td>
+          <td class="key"><a href="${itemHref(p.id)}" title="${esc(p.id)}">${esc(itemLabel(p.id))}</a></td>
           <td class="num buy-c">${formatCoins(p.instantBuy)}</td>
           <td class="num sell-c">${formatCoins(p.instantSell)}</td>
-          <td class="num ${signClass(p.spreadPct)}">${formatPctSigned(p.spreadPct, 2)}</td>
+          <td class="num col-md ${signClass(p.spreadPct)}" title="${esc(formatPctSigned(p.spreadPct, 2))}">${fmtSpreadClean(p.spreadPct)}</td>
           <td class="num">${formatCompact(p.sellMovingWeek)}</td>
         </tr>`).join('')}
       </tbody>
-    </table></div></div>
-    <p style="margin-top:0.6rem"><a href="market/">Browse all ${formatInt(ids.length)} products &rarr;</a></p>`;
-
-  const mayorName = snap.mayor && snap.mayor.name ? snap.mayor.name : null;
-  summarySlot.innerHTML = `
-    <div class="grid grid-3">
-      <div class="stat"><span class="label">Products</span><span class="value">${formatInt(ids.length)}</span></div>
-      <div class="stat"><span class="label">Bazaar tax</span><span class="value">${formatPct(snap.taxRate, 2)}</span></div>
-      <div class="stat"><span class="label">Snapshot</span><span class="value" data-age="${snap.lastUpdated || ''}">${esc(formatAge(snap.lastUpdated))}</span></div>
-    </div>
-    <p class="dim" style="font-size:0.82rem;margin:0.9rem 0 0">
-      ${mayorName
-    ? `Mayor <b>${esc(mayorName)}</b>${snap.mayor.minister && snap.mayor.minister.name ? `, minister ${esc(snap.mayor.minister.name)}` : ''}. Tax and event effects are resolved against this term.`
-    : 'No mayor is recorded in the current snapshot, so tax and perks fall back to the base rate. The election feed is the source, not this page.'}
-    </p>`;
+    </table></div></div>`;
 }
 
 /* --- Init --------------------------------------------------------------------------------------- */
@@ -159,7 +149,6 @@ loadSignals().then(({ all, meta, failures }) => {
 
 loadSnapshot().then((snap) => {
   renderMarket(snap);
-  startAgeTicker(summarySlot);
   const bzEl = document.getElementById('tele-bz-count');
   const mEl = document.getElementById('tele-mayor');
   const tEl = document.getElementById('tele-tax');
@@ -168,16 +157,19 @@ loadSnapshot().then((snap) => {
   if (tEl) tEl.textContent = `Bazaar tax ${formatPct(snap.taxRate, 2)}`;
 }).catch(() => {
   moversSlot.innerHTML = `<p class="error-state">${esc(failureText('unreachable'))}</p>`;
-  summarySlot.innerHTML = `<p class="dim" style="margin:0">${esc(failureText('unreachable'))}</p>`;
 });
 
-callWorker('/ah/status').then(({ status, body }) => {
-  if (status !== 200 || !body) return;
+// Load live AH scan stats; if /ah/status lacks a live count, fall back to /ah/flips stats.
+Promise.allSettled([callWorker('/ah/status'), callWorker('/ah/flips?limit=1')]).then(([stRes, flRes]) => {
   const ahEl = document.getElementById('tele-ah-count');
   const subEl = document.getElementById('tele-ah-sub');
-  const liveCount = body.latestLive?.auctionsCount || body.totals?.uniqueRawArchived || 0;
+  const st = stRes.status === 'fulfilled' && stRes.value.status === 200 ? stRes.value.body : null;
+  const fl = flRes.status === 'fulfilled' && flRes.value.status === 200 ? flRes.value.body : null;
+  const liveCount = st?.latestLive?.auctionsCount || fl?.stats?.binAuctions || st?.totals?.uniqueRawArchived || 0;
+  const pages = st?.latestLive?.pagesFetched || fl?.pagesScanned || 0;
+  const totalPages = st?.latestLive?.totalPages || fl?.totalPages || 0;
   if (ahEl && liveCount > 0) ahEl.textContent = formatInt(liveCount);
-  if (subEl && body.latestLive) {
-    subEl.textContent = `${formatInt(body.latestLive.pagesFetched)}/${formatInt(body.latestLive.totalPages)} pages · 5m lossless`;
+  if (subEl && totalPages > 0) {
+    subEl.textContent = `${formatInt(pages)}/${formatInt(totalPages)} pages · 5m scan`;
   }
-}).catch(() => {});
+});

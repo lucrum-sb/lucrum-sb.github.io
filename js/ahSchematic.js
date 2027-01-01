@@ -26,8 +26,22 @@ function tokens() {
   };
 }
 
+function cleanLabel(raw) {
+  let s = String(raw || '')
+    .replace(/§[0-9a-fk-or]/gi, '')
+    .replace(/[\uE000-\uF8FF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return '';
+  s = s.replace(/\b[A-Z0-9]+(?:_[A-Z0-9]+)+\b/g, (tok) => itemLabel(tok));
+  if (/^[a-z][a-z0-9_ ]*(?:\s+\d+)?$/.test(s)) {
+    return s.replace(/_/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  }
+  return s;
+}
+
 function truncate(str, max) {
-  const s = String(str || '');
+  const s = cleanLabel(str);
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
@@ -82,8 +96,6 @@ export function mountAhFactory() {
   const canvas = document.getElementById('ah-schematic-canvas');
   const tabsEl = document.getElementById('ah-factory-tabs');
   const stripEl = document.getElementById('ah-factory-strip');
-  const matrixEl = document.getElementById('ah-page-matrix');
-  const matrixMetaEl = document.getElementById('ah-collector-meta');
 
   if (!wrap || !canvas) {
     return { setFlips() {}, selectFlip() {}, setStatus() {}, animateSweep() {} };
@@ -96,23 +108,6 @@ export function mountAhFactory() {
   let autoLeg = -1;
   let legBoxes = [];
   const mouse = { x: -1, y: -1 };
-  let totalPages = 47;
-  let pagesDone = 47;
-
-  function renderMatrix(scanningIdx = -1) {
-    if (!matrixEl) return;
-    const count = Math.max(1, Math.min(96, totalPages || 47));
-    if (matrixEl.children.length !== count) {
-      matrixEl.innerHTML = Array.from({ length: count }, (_, i) => (
-        `<div class="ah-pg-cell" data-pg="${i}">${String(i + 1).padStart(2, '0')}</div>`
-      )).join('');
-    }
-    Array.from(matrixEl.children).forEach((cell, i) => {
-      if (i === scanningIdx) cell.className = 'ah-pg-cell scanning';
-      else if (i < pagesDone) cell.className = 'ah-pg-cell done';
-      else cell.className = 'ah-pg-cell';
-    });
-  }
 
   function renderTabs() {
     if (!tabsEl) return;
@@ -123,7 +118,7 @@ export function mountAhFactory() {
     const shown = flips.slice(0, 4);
     tabsEl.innerHTML = shown.map((f, i) => `
       <button class="k-btn ${i === activeIdx ? 'is-buy' : ''}" data-flip-idx="${i}" type="button">
-        ${esc(truncate(f.itemName || f.itemTag, 20))}
+        #${i + 1} ${esc(truncate(f.itemName || f.itemTag, 18))} · +${esc(formatCompact(f.netProfit))}
       </button>`).join('');
     tabsEl.querySelectorAll('[data-flip-idx]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -545,7 +540,6 @@ export function mountAhFactory() {
     if (autoTimer) clearInterval(autoTimer);
   });
 
-  renderMatrix();
   rafId = requestAnimationFrame(loop);
 
   return {
@@ -565,31 +559,7 @@ export function mountAhFactory() {
         wrap.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
       }
     },
-    setStatus(statusBody) {
-      if (!statusBody) return;
-      totalPages = statusBody.latestLive?.totalPages || 47;
-      pagesDone = statusBody.latestLive?.pagesFetched || totalPages;
-      renderMatrix();
-      if (matrixMetaEl) {
-        const liveCnt = statusBody.latestLive?.auctionsCount || 0;
-        matrixMetaEl.textContent = `${formatInt(pagesDone)}/${formatInt(totalPages)} pages · ${formatInt(liveCnt)} auctions · updates every 5m`;
-      }
-    },
-    animateSweep() {
-      if (reducedMotion()) { renderMatrix(); return; }
-      let idx = 0;
-      const count = Math.max(1, Math.min(96, totalPages || 47));
-      pagesDone = 0;
-      const iv = setInterval(() => {
-        pagesDone = idx;
-        renderMatrix(idx < count ? idx : -1);
-        idx++;
-        if (idx > count) {
-          clearInterval(iv);
-          pagesDone = count;
-          renderMatrix(-1);
-        }
-      }, 16);
-    },
+    setStatus() {},
+    animateSweep() {},
   };
 }

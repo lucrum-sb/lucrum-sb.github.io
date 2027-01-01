@@ -516,6 +516,24 @@ function wirePlanButtons() {
   });
 }
 
+function planDetailPanel(p) {
+  const pNote = policyNotes(p);
+  const exitNote = p.policy?.originalExitPrice ? `Trimmed from ${formatCoins(p.policy.originalExitPrice)}` : null;
+  return `
+    ${p.why ? `<p style="margin:0 0 0.75rem;max-width:72ch;font-size:0.84rem;color:var(--text)">${esc(p.why)}</p>` : ''}
+    <div class="detail-grid">
+      <div><span class="label">Orders &amp; slots</span><span class="value">${formatInt(p.orders)} order${p.orders === 1 ? '' : 's'} · ${formatInt(p.slots)} slot${p.slots === 1 ? '' : 's'}</span></div>
+      <div><span class="label">Capital used</span><span class="value">${formatCompact(p.capital)}</span></div>
+      <div><span class="label">Planned net</span><span class="value pos">${formatCompact(p.net)}</span></div>
+      <div><span class="label">Net / hour</span><span class="value">${formatCompact(p.netPerHour)}</span></div>
+      <div><span class="label">Cycle</span><span class="value">${p.holdDays ? esc(formatHoldDays(p.holdDays)) : `${p.cycleHours}h`}</span></div>
+      <div><span class="label">Reliability</span><span class="value">${p.reliability.toFixed(2)}</span></div>
+      ${exitNote ? `<div><span class="label">Exit adjustment</span><span class="value">${esc(exitNote)}</span></div>` : ''}
+    </div>
+    ${pNote ? `<p class="dimmer mono" style="font-size:0.72rem;margin:0.65rem 0 0">Sizing &amp; risk: ${esc(pNote)}</p>` : ''}
+    <p style="margin:0.75rem 0 0"><a class="btn btn-sm" href="${itemHref(p.item)}">Inspect chart &amp; book &rarr;</a></p>`;
+}
+
 function renderPreview(plan) {
   const modeLabel = plan.modeInfo?.name || (plan.mode === 'directional' ? 'Pure directional' : plan.mode === 'away' ? 'Away' : 'Active');
   if (!plan.picks.length) {
@@ -523,49 +541,53 @@ function renderPreview(plan) {
     return;
   }
   const totals = `
-    <div class="card plan-totals">
-      <div class="hero-figures">
-        <div class="stat"><span class="label">Planned net / hour</span><span class="value lg accent">${formatCompact(plan.netPerHour)}</span><p class="note">${esc(modeLabel)} preview · if orders fill as estimated</p></div>
+    <div class="card card-tight plan-totals">
+      <div class="hero-figures" style="margin-top:0;padding-top:0;border-top:none">
+        <div class="stat"><span class="label">Planned net / hour</span><span class="value lg accent">${formatCompact(plan.netPerHour)}</span><p class="note">${esc(modeLabel)} preview</p></div>
         <div class="stat"><span class="label">Order slots</span><span class="value lg">${formatInt(plan.used.slots)} / ${formatInt(plan.slots)}</span></div>
         <div class="stat"><span class="label">Capital used</span><span class="value lg">${formatCompact(plan.used.capital)}</span><p class="note">of ${formatCompact(plan.capitalCoins)}</p></div>
-        <div class="stat"><span class="label">Daily order cap</span><span class="value lg">${plan.dailyCapHours === null || plan.dailyCapHours === undefined ? '–' : `${plan.dailyCapHours}h`}</span><p class="note">how long ~15B of orders lasts at this pace</p></div>
-        <div class="stat"><span class="label">Hands-on</span><span class="value lg">${plan.activeMinutesPerHour} min</span><p class="note">per hour, of ${plan.maxActiveMinutesPerHour} min allowed</p></div>
+        <div class="stat"><span class="label">Daily order cap</span><span class="value lg">${plan.dailyCapHours === null || plan.dailyCapHours === undefined ? '–' : `${plan.dailyCapHours}h`}</span><p class="note">at this pace (~15B cap)</p></div>
+        <div class="stat"><span class="label">Hands-on</span><span class="value lg">${plan.activeMinutesPerHour} min/hr</span><p class="note">of ${plan.maxActiveMinutesPerHour} min allowed</p></div>
       </div>
-      <p class="dim" style="margin:0.8rem 0 0;font-size:0.82rem">${esc(BINDING_TEXT[plan.binding] || '')}</p>
+      <p class="dim" style="margin:0.7rem 0 0;font-size:0.8rem">${esc(BINDING_TEXT[plan.binding] || '')}</p>
     </div>`;
 
-  const rows = plan.picks.map((p) => {
-    const pNote = policyNotes(p);
-    const exitNote = p.policy?.originalExitPrice ? `trimmed from ${formatCoins(p.policy.originalExitPrice)}` : '';
-    return `
+  const rows = plan.picks.map((p, i) => `
       <tr>
+        <td class="expand-cell"><button class="expand-btn" type="button" aria-expanded="false" aria-controls="pd${i}" aria-label="Show pick details">&#9656;</button></td>
         <td class="key"><a href="${itemHref(p.item)}">${esc(itemLabel(p.item))}</a>
-          <span class="why-line"><span class="type-badge">${esc(p.type === 'spread' ? 'short-term' : p.type)}</span> ${esc(p.why || '')}</span>
-          ${pNote ? `<span class="why-line">${esc(pNote)}</span>` : ''}</td>
-        <td class="num">${formatInt(p.qty)}<span class="why-line">${formatInt(p.orders)} order${p.orders === 1 ? '' : 's'} · ${formatInt(p.slots)} slot${p.slots === 1 ? '' : 's'}</span></td>
+          <span class="row-flag">${esc(p.type === 'spread' ? 'short-term' : p.type)}</span>
+          ${p.why ? `<span class="why-line why-clamp" title="${esc(p.why)}">${esc(p.why)}</span>` : ''}</td>
+        <td class="num">${formatInt(p.qty)}<span class="why-line">${formatInt(p.slots)} slot${p.slots === 1 ? '' : 's'}</span></td>
         <td class="num buy-c">${leg(p.entry)}</td>
-        <td class="num sell-c">${leg(p.exit, exitNote)}</td>
-        <td class="num">${formatCompact(p.capital)}</td>
-        <td class="num strong">${formatCompact(p.net)}</td>
-        <td class="num">${p.holdDays ? esc(formatHoldDays(p.holdDays)) : `${p.cycleHours}h`}</td>
-        <td class="num">${formatCompact(p.netPerHour)}</td>
-        <td class="num">${p.reliability.toFixed(2)}</td>
-      </tr>`;
-  }).join('');
+        <td class="num sell-c">${leg(p.exit)}</td>
+        <td class="num col-md">${formatCompact(p.capital)}</td>
+        <td class="num strong pos">${formatCompact(p.netPerHour)}<span class="why-line">${formatCompact(p.net)} net</span></td>
+        <td class="num col-lg">${p.holdDays ? esc(formatHoldDays(p.holdDays)) : `${p.cycleHours}h`}</td>
+      </tr>
+      <tr class="detail-row" id="pd${i}" hidden><td colspan="8">${planDetailPanel(p)}</td></tr>`).join('');
 
   slot.innerHTML = `
     ${totals}
     <div class="table-wrap"><div class="table-scroll">
       <table class="ledger"><thead><tr>
+        <th style="width:1.8rem"></th>
         <th>Item</th><th class="num">Qty</th><th class="num">Entry</th><th class="num">Exit</th>
-        <th class="num">Capital</th><th class="num">Net</th><th class="num" title="Entry fill + hold + exit fill">Cycle</th>
-        <th class="num">Net / hour</th>
-        <th class="num" title="How likely the planned coins are to arrive based on fill speed, book depth, and risk.">Reliability</th>
+        <th class="num col-md">Capital</th><th class="num">Net / hr</th>
+        <th class="num col-lg" title="Entry fill + hold + exit fill">Cycle</th>
       </tr></thead><tbody>${rows}</tbody></table>
     </div></div>
-    <p class="dimmer" style="font-size:0.75rem;margin-top:0.6rem">
-      Live ${esc(modeLabel)} plan refreshed automatically. Exit prices on holds are targets, not guaranteed fills.
+    <p class="dimmer" style="font-size:0.74rem;margin-top:0.6rem">
+      Expand any row for full sizing notes and reliability. Exit prices on holds are targets, not guaranteed fills.
     </p>`;
+
+  slot.querySelectorAll('.expand-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', String(!open));
+      document.getElementById(btn.getAttribute('aria-controls')).hidden = open;
+    });
+  });
 }
 
 async function loadSavedPlan({ useEtag = false } = {}) {

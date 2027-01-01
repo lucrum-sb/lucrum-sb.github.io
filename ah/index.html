@@ -45,21 +45,23 @@
         <div>
           <h1>Auction House Flips</h1>
           <p class="sub">
-            Underpriced live auctions, automatically broken down into parts, fees, and real profit.
+            Underpriced live auctions, broken down by parts, fees, and net profit.
           </p>
         </div>
-        <div class="tab-group">
-          <span class="label">Type</span>
-          <div class="tabs" id="ah-kind-tabs" role="group" aria-label="Flip type">
+        <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
+          <div class="tabs tabs-segmented" id="ah-kind-tabs" role="group" aria-label="Flip type">
             <button class="tab" data-kind="all" type="button" aria-pressed="true">All</button>
             <button class="tab" data-kind="upgrade_arbitrage" type="button" aria-pressed="false">Upgrades</button>
             <button class="tab" data-kind="craft_to_ah" type="button" aria-pressed="false">Craft</button>
           </div>
+          <button class="disclosure-toggle" id="ah-inspector-toggle" type="button" data-disclosure="ah-factory-panel" aria-expanded="false">
+            Visual breakdown
+          </button>
         </div>
       </div>
 
-      <!-- Factory-Esque Live Price Breakdown -->
-      <section class="ah-factory-panel" aria-label="Live auction price breakdown">
+      <!-- On-Demand Live Price Breakdown Inspector (auto-opens when clicking Inspect on any flip) -->
+      <section class="ah-factory-panel" id="ah-factory-panel" aria-label="Live auction price breakdown" hidden>
         <div class="ah-factory-head">
           <div class="ah-factory-title">
             <span class="ah-factory-heading">Price breakdown</span>
@@ -76,17 +78,8 @@
         </div>
       </section>
 
-      <!-- Live AH Scan Strip -->
-      <section class="ah-collector-card" aria-label="Live auction scan status">
-        <div class="ah-collector-top">
-          <span class="ah-factory-heading" style="font-size:0.8rem">Live scan</span>
-          <span class="mono dimmer" id="ah-collector-meta" style="font-size:0.72rem">Checking scan status…</span>
-        </div>
-        <div class="ah-page-matrix" id="ah-page-matrix"></div>
-      </section>
-
       <div class="toolbar-bar">
-        <div class="ah-quick-filters" id="ah-quick-filters" style="margin-top:0;padding-top:0;border-top:none">
+        <div class="ah-quick-filters" id="ah-quick-filters">
           <button class="k-btn is-active" data-preset="all" type="button">All flips</button>
           <button class="k-btn" data-preset="under25m" type="button">Under 25M</button>
           <button class="k-btn" data-preset="under100m" type="button">Under 100M</button>

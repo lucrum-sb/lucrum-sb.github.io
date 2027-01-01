@@ -51,7 +51,7 @@
         <div class="launch-eyebrow"><span class="launch-eyebrow-dot"></span><span>SkyBlock Bazaar &amp; Auction House</span></div>
         <h1 class="launch-h1">Know what to buy,<br><span class="dim">and when to sell.</span></h1>
         <p class="launch-sub">
-          Pick your budget to get an instant trade plan – or jump straight into live Bazaar and Auction House flips.
+          Set your budget for an instant order plan – or scan live Bazaar spreads and underpriced Auction House flips.
         </p>
         <div class="hero-quickstart" id="hero-quickstart">
           <span class="hero-qs-label">Start with your budget</span>
@@ -65,11 +65,8 @@
             <button class="launch-btn-primary" id="hero-start-plan" type="button">Build my plan &rarr;</button>
           </div>
           <div class="hero-qs-alt">
-            <span>Or browse:</span>
-            <a href="market/">Bazaar</a>
-            <span class="dimmer">&middot;</span>
+            <a href="market/">Browse Bazaar</a>
             <a href="ah/">Auction Flips</a>
-            <span class="dimmer">&middot;</span>
             <a href="models/">How Models Work</a>
           </div>
         </div>
@@ -110,7 +107,7 @@
 
   <div class="launch-spec-band">
     <div class="launch-spec-inner">
-      <a class="flow-step" href="plan/"><span class="flow-num">01</span><span><strong>Set your budget</strong> Pick coins &amp; play style</span></a>
+      <a class="flow-step" href="plan/"><span class="flow-num">01</span><span><strong>Set your budget</strong> Coins &amp; play style</span></a>
       <a class="flow-step" href="market/"><span class="flow-num">02</span><span><strong>See exact orders</strong> Sized for walls &amp; tax</span></a>
       <a class="flow-step" href="link/"><span class="flow-num">03</span><span><strong>Track in-game</strong> Live sync with the mod</span></a>
     </div>
@@ -120,15 +117,46 @@
     <div class="status-strip" id="status-strip"></div>
 
     <main>
-      <!-- Sleek Auto-Animating Engine Preview -->
-      <section style="margin-bottom:2rem">
+      <!-- Live Worker Overview First (Real State Only) -->
+      <section aria-label="Top live opportunity">
+        <div id="hero-slot"><p class="loading-state">Loading the best-scoring signal&hellip;</p></div>
+      </section>
+
+      <div class="overview-grid" style="margin-top:1.35rem">
+        <section>
+          <div class="overview-head">
+            <h2>Best scoring now</h2>
+            <a href="signals/">All signals &rarr;</a>
+          </div>
+          <div id="top-slot"><p class="loading-state">Loading signals&hellip;</p></div>
+        </section>
+
+        <section>
+          <div class="overview-head">
+            <h2>Most traded this week</h2>
+            <a href="market/" id="movers-all-link">Browse all &rarr;</a>
+          </div>
+          <div id="movers-slot"><p class="loading-state">Loading the market&hellip;</p></div>
+        </section>
+      </div>
+
+      <!-- Compact Tabbed Engine Showcase (zero vertical wall of demo cards) -->
+      <section class="engine-showcase" style="margin-top:2rem" aria-label="How Lucrum works">
         <div class="launch-section-head">
-          <h2>How Lucrum works</h2>
-          <span class="dimmer" style="font-size:0.78rem">Everything updates automatically – click any demo to try it yourself</span>
+          <div>
+            <h2>Under the hood</h2>
+            <p class="dim" style="font-size:0.82rem;margin:0.15rem 0 0">Interactive previews of how Lucrum forecasts prices, avoids walls, and splits capital.</p>
+          </div>
+          <div class="tabs tabs-segmented" id="showcase-tabs" role="tablist" aria-label="Engine preview">
+            <button class="tab" data-pane="janus" role="tab" aria-pressed="true" aria-selected="true" type="button">Price paths</button>
+            <button class="tab" data-pane="election" role="tab" aria-pressed="false" aria-selected="false" type="button">Mayor timing</button>
+            <button class="tab" data-pane="wall" role="tab" aria-pressed="false" aria-selected="false" type="button">Wall protection</button>
+            <button class="tab" data-pane="flow" role="tab" aria-pressed="false" aria-selected="false" type="button">Capital split</button>
+          </div>
         </div>
 
-        <div class="launch-bento">
-          <article class="k-module" data-spot>
+        <div class="showcase-stage">
+          <article class="k-module showcase-pane" data-pane="janus" data-spot>
             <div class="k-mod-head">
               <span class="k-mod-title">Price paths</span>
               <span class="k-mod-tag">128 simulated outcomes</span>
@@ -144,7 +172,7 @@
             </div>
           </article>
 
-          <article class="k-module" data-spot>
+          <article class="k-module showcase-pane" data-pane="election" data-spot hidden>
             <div class="k-mod-head">
               <span class="k-mod-title">Mayor timing</span>
               <span class="k-mod-tag" id="launch-mayor-tag">Election in 18h</span>
@@ -161,10 +189,8 @@
               </div>
             </div>
           </article>
-        </div>
 
-        <div class="launch-bento-rev">
-          <article class="k-module" data-spot>
+          <article class="k-module showcase-pane" data-pane="wall" data-spot hidden>
             <div class="k-mod-head">
               <span class="k-mod-title">Wall protection</span>
               <span class="k-mod-tag" id="launch-wall-policy">Normal book</span>
@@ -179,7 +205,7 @@
             </div>
           </article>
 
-          <article class="k-module" data-spot>
+          <article class="k-module showcase-pane" data-pane="flow" data-spot hidden>
             <div class="k-mod-head">
               <span class="k-mod-title">Smart capital split</span>
               <span class="k-mod-tag" id="launch-mode-tag">Active mode</span>
@@ -209,49 +235,13 @@
             <span>Live sync</span>
             <div class="k-conduit-line"></div>
           </div>
-          <div style="text-align:right">
+          <div class="k-bridge-end">
             <div class="k-bridge-label">Minecraft mod</div>
             <div class="k-bridge-title">Next step right on screen</div>
             <div class="k-bridge-meta">One-key price copy and instant fill tracking</div>
           </div>
         </div>
       </section>
-
-      <!-- Live Worker Overview (Real State Only) -->
-      <div id="hero-slot"><p class="loading-state">Loading the best-scoring signal&hellip;</p></div>
-
-      <div class="overview-grid" style="margin-top:1.5rem">
-        <section>
-          <h2 class="section-heading" style="margin-top:0">Best scoring now</h2>
-          <div id="top-slot"><p class="loading-state">Loading signals&hellip;</p></div>
-
-          <h2 class="section-heading">Most traded this week</h2>
-          <div id="movers-slot"><p class="loading-state">Loading the market&hellip;</p></div>
-        </section>
-
-        <aside>
-          <h2 class="section-heading" style="margin-top:0">Market</h2>
-          <div class="card card-tight" id="market-summary">
-            <p class="loading-state" style="border:none;padding:0">Loading&hellip;</p>
-          </div>
-
-          <h2 class="section-heading">Next steps</h2>
-          <div class="quick-links">
-            <a class="quick-link" href="plan/">
-              <span>Build a trade plan<span class="desc">Best orders sized to your budget</span></span>
-              <span class="arrow">&rarr;</span>
-            </a>
-            <a class="quick-link" href="ah/">
-              <span>Auction House flips<span class="desc">Underpriced auctions broken down by part</span></span>
-              <span class="arrow">&rarr;</span>
-            </a>
-            <a class="quick-link" href="models/">
-              <span>How the models work<span class="desc">Interactive look at all 6 forecast families</span></span>
-              <span class="arrow">&rarr;</span>
-            </a>
-          </div>
-        </aside>
-      </div>
     </main>
 
     <footer class="site-footer">

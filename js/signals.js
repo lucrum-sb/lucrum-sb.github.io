@@ -196,11 +196,11 @@ const COLUMNS = [
   { key: 'item', label: 'Item', num: false },
   { key: 'entry', label: 'Entry', num: true, get: (s) => (s.entry ? s.entry.price : null) },
   { key: 'exit', label: 'Exit', num: true, get: (s) => (s.exit ? s.exit.price : null) },
-  { key: 'netPerUnit', label: 'Net / unit', num: true },
+  { key: 'netPerUnit', label: 'Net / unit', num: true, hide: 'col-lg' },
   { key: 'marginPct', label: 'Margin', num: true },
-  { key: 'netPerOrder', label: 'Net / order', num: true, get: (s) => s.capacity?.netPerOrder ?? null, title: 'Net coins one order earns at the suggested size – what the 71,680-unit order cap leaves of the margin.' },
-  { key: 'netPerActiveHour', label: 'Per hour played', num: true, get: (s) => s.capacity?.netPerActiveHour ?? null, title: 'Net coins per hour of hands-on time: GUI actions, relists, inventory loads.' },
-  { key: 'suggestedQty', label: 'Qty', num: true },
+  { key: 'netPerOrder', label: 'Net / order', num: true, get: (s) => s.capacity?.netPerOrder ?? null, title: 'Net coins one order earns at the suggested size.' },
+  { key: 'netPerActiveHour', label: 'Per hr played', num: true, hide: 'col-lg', get: (s) => s.capacity?.netPerActiveHour ?? null, title: 'Net coins per hour of hands-on time.' },
+  { key: 'suggestedQty', label: 'Qty', num: true, hide: 'col-md' },
   { key: 'score', label: 'Score', num: true },
 ];
 
@@ -237,26 +237,27 @@ function renderTable() {
   });
 
   const head = COLUMNS.map((c) => {
-    if (!c.key) return '<th style="width:1.6rem"></th>';
+    if (!c.key) return '<th style="width:1.8rem"></th>';
     const sorted = c.key === sortKey;
-    return `<th class="${c.num ? 'num ' : ''}sortable" data-key="${c.key}"${c.title ? ` title="${esc(c.title)}"` : ''}${
+    const cls = [c.num ? 'num' : '', 'sortable', c.hide || ''].filter(Boolean).join(' ');
+    return `<th class="${cls}" data-key="${c.key}"${c.title ? ` title="${esc(c.title)}"` : ''}${
       sorted ? ` aria-sort="${sortDir === -1 ? 'descending' : 'ascending'}"` : ''
     }>${c.label}<span class="arrow">${sorted && sortDir === 1 ? '↑' : '↓'}</span></th>`;
   }).join('');
 
   const body = rows.map((s, i) => `
     <tr class="signal-row" data-i="${i}">
-      <td><button class="expand-btn" type="button" aria-expanded="false" aria-controls="d${i}" aria-label="Show all fields">&#9656;</button></td>
+      <td class="expand-cell"><button class="expand-btn" type="button" aria-expanded="false" aria-controls="d${i}" aria-label="Show all fields">&#9656;</button></td>
       <td class="key"><a href="${itemHref(s.item)}">${esc(itemLabel(s.item))}</a>
-        <span class="why-line">${esc(s.why)}</span></td>
+        <span class="why-line why-clamp" title="${esc(s.why)}">${esc(s.why)}</span></td>
       <td class="num buy-c">${legCell(s.entry)}</td>
       <td class="num sell-c">${legCell(s.exit)}</td>
-      <td class="num ${signClass(s.netPerUnit)}">${formatCoins(s.netPerUnit)}</td>
+      <td class="num col-lg ${signClass(s.netPerUnit)}">${formatCoins(s.netPerUnit)}</td>
       <td class="num ${signClass(s.marginPct)}">${formatPctSigned(s.marginPct)}</td>
       <td class="num strong">${s.capacity ? formatCompact(s.capacity.netPerOrder) : '–'}</td>
-      <td class="num">${s.capacity?.netPerActiveHour ? formatCompact(s.capacity.netPerActiveHour) : '–'}</td>
-      <td class="num">${formatCompact(s.suggestedQty)}</td>
-      <td class="num">${s.score.toFixed(2)}</td>
+      <td class="num col-lg">${s.capacity?.netPerActiveHour ? formatCompact(s.capacity.netPerActiveHour) : '–'}</td>
+      <td class="num col-md">${formatCompact(s.suggestedQty)}</td>
+      <td class="num strong">${s.score.toFixed(2)}</td>
     </tr>
     <tr class="detail-row" id="d${i}" hidden><td colspan="${COLUMNS.length}">${detailPanel(s, entry)}</td></tr>
   `).join('');

@@ -503,6 +503,7 @@ function oneMonthHtml(d) {
   const showDirCol = mode === 'oct1';
 
   let lastWin = null;
+  const colHide = (k) => (k === 'gt5' ? ' col-md' : '');
   const bodyRows = rows.map((r) => {
     const { m, win, metrics, isAnchor } = r;
     const divider = showWinCol && lastWin && lastWin !== win ? ' win-break' : '';
@@ -512,21 +513,22 @@ function oneMonthHtml(d) {
     const dir = metrics.direction;
     return `<tr${cls ? ` class="${cls}"` : ''}>
       <td class="key"><span class="swatch" style="--c:${st?.color || 'var(--text-3)'}"></span>${modelNameHtml(m.id)} ${statusChipHtml(m)}</td>
-      <td data-label="Type">${typeBadge(m.type)}</td>
+      <td class="col-md" data-label="Type">${typeBadge(m.type)}</td>
       ${cols.map(([k, label, showBar]) => {
         const v = metrics[k];
         const isBest = Number.isFinite(v) && pct2(v) === bestByWin[win][k];
         const numText = pct2(v);
         const sCls = skillClass(v, 2);
+        const hCls = colHide(k);
         if (showBar && Number.isFinite(v) && v > 0) {
           const w = Math.min(100, Math.round((v / maxPos[k]) * 100));
-          return `<td class="num ${sCls}${isBest ? ' best' : ''}" data-label="${label}"><span class="skill-cell"><span>${numText}</span><span class="skill-bar"><span style="width:${w}%;--bar-c:${barColor(m)}"></span></span></span></td>`;
+          return `<td class="num ${sCls}${isBest ? ' best' : ''}${hCls}" data-label="${label}"><span class="skill-cell"><span>${numText}</span><span class="skill-bar"><span style="width:${w}%;--bar-c:${barColor(m)}"></span></span></span></td>`;
         }
-        return `<td class="num ${sCls}${isBest ? ' best' : ''}" data-label="${label}">${numText}</td>`;
+        return `<td class="num ${sCls}${isBest ? ' best' : ''}${hCls}" data-label="${label}">${numText}</td>`;
       }).join('')}
-      ${showDirCol ? `<td class="num dim" data-label="Direction">${dir === null || dir === undefined ? '–' : formatPct(dir, 0)}</td>` : ''}
-      ${showWinCol ? `<td class="num dimmer" data-label="Window"><span class="win-tag">${esc(WINDOW_META[win].label)}</span></td>` : ''}
-      ${showTrainCol ? `<td class="num dimmer" data-label="Train">${m.trainMin ? `${Math.round(m.trainMin)}m` : '–'}</td>` : ''}
+      ${showDirCol ? `<td class="num dim col-md" data-label="Direction">${dir === null || dir === undefined ? '–' : formatPct(dir, 0)}</td>` : ''}
+      ${showWinCol ? `<td class="num dimmer col-lg" data-label="Window"><span class="win-tag">${esc(WINDOW_META[win].label)}</span></td>` : ''}
+      ${showTrainCol ? `<td class="num dimmer col-lg" data-label="Train">${m.trainMin ? `${Math.round(m.trainMin)}m` : '–'}</td>` : ''}
     </tr>`;
   }).join('');
 
@@ -565,11 +567,11 @@ function oneMonthHtml(d) {
     <div class="table-wrap"><div class="table-scroll"><table class="ledger bench score-table">
       <thead><tr>
         <th>Model</th>
-        <th>Type</th>
-        ${cols.map(([, label]) => `<th class="num">${label}</th>`).join('')}
-        ${showDirCol ? '<th class="num">Dir</th>' : ''}
-        ${showWinCol ? '<th class="num">Window</th>' : ''}
-        ${showTrainCol ? '<th class="num">Train</th>' : ''}
+        <th class="col-md">Type</th>
+        ${cols.map(([k, label]) => `<th class="num${colHide(k)}">${label}</th>`).join('')}
+        ${showDirCol ? '<th class="num col-md">Dir</th>' : ''}
+        ${showWinCol ? '<th class="num col-lg">Window</th>' : ''}
+        ${showTrainCol ? '<th class="num col-lg">Train</th>' : ''}
       </tr></thead>
       <tbody>${bodyRows}</tbody>
     </table></div></div>
@@ -1527,10 +1529,13 @@ function render(d) {
 
     ${familiesDirectoryHtml(d)}
 
-    <div class="section-bar">
-      <h2 class="section-heading">Technical details &amp; training</h2>
-    </div>
-    <div class="card" id="specs-card">${specsCardHtml(d)}</div>
+    <details class="card" style="margin-top:1.5rem">
+      <summary style="cursor:pointer;display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+        <span style="font-size:0.95rem;font-weight:560;color:var(--text)">Technical specifications &amp; training details</span>
+        <span class="dimmer mono" style="font-size:0.72rem">By the numbers · Training · Inputs · Release tests · Feature importance</span>
+      </summary>
+      <div id="specs-card" style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)">${specsCardHtml(d)}</div>
+    </details>
 
     ${d.scoreboard?.computedAt ? `<p class="dimmer table-note">Live scoreboard updated ${esc(formatLocalTime(d.scoreboard.computedAt))}.</p>` : ''}`;
   drawBenchChart(d);

@@ -386,7 +386,7 @@ function mountNavigation() {
     menuBtn.addEventListener('click', () => setOpen(drawer.hidden));
     backdrop.addEventListener('click', () => setOpen(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
-    window.addEventListener('resize', () => { if (window.innerWidth > 860 && !drawer.hidden) setOpen(false); });
+    window.addEventListener('resize', () => { if (window.innerWidth > 880 && !drawer.hidden) setOpen(false); });
   }
 }
 
@@ -404,6 +404,16 @@ export function wireDisclosures(root = document) {
   });
 }
 
+/* --- Favicon (eliminates /favicon.ico 404 across every subpage) -------------------------------- */
+
+if (!document.querySelector('link[rel="icon"]')) {
+  const link = document.createElement('link');
+  link.rel = 'icon';
+  link.type = 'image/svg+xml';
+  link.href = `${base}favicon.svg`;
+  document.head.appendChild(link);
+}
+
 /* --- Init -------------------------------------------------------------------------------------- */
 
 mountNavigation();
@@ -414,13 +424,17 @@ mountSearch();
 // Watchlist alerts run on every page, so a rule set on /alerts/ fires wherever the viewer is.
 startWatchlist();
 
-// Phones show each table row as a card (css/main.css); the cell labels come from the column headers,
-// so any table that appears on the page is labelled here rather than in every renderer.
+// Phones show each table row as a 2-column metric card (css/main.css); the cell labels come from
+// the column headers, so any table that appears on the page is labelled here automatically.
 function labelTable(table) {
   const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent.replace(/[↑↓]/g, '').trim());
   if (!heads.length) return;
   for (const tr of table.querySelectorAll('tbody tr')) {
-    [...tr.children].forEach((td, i) => { if (heads[i] && !td.dataset.label) td.dataset.label = heads[i]; });
+    if (tr.classList.contains('detail-row') || tr.classList.contains('craft-row')) continue;
+    [...tr.children].forEach((td, i) => {
+      if (td.querySelector('.expand-btn')) td.classList.add('expand-cell');
+      if (heads[i] && !td.dataset.label) td.dataset.label = heads[i];
+    });
   }
 }
 new MutationObserver((records) => {

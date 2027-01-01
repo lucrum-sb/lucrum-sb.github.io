@@ -24,7 +24,7 @@ const minSlotInput = document.getElementById('f-min-slot');
 const maxRiskSelect = document.getElementById('f-max-risk');
 const affordableBox = document.getElementById('f-affordable');
 
-const PAGE = 100;
+const pageSize = () => (window.innerWidth <= 720 ? 20 : 40);
 const PREF_KEY = 'lucrum-market-view';
 
 /** Net per slot-hour a "worth a slot" row must clear. 100k an hour per order is the bottom of
@@ -36,47 +36,43 @@ const VIEWS = {
     label: 'Worth a slot',
     sort: 'riskAdjustedNetPerSlotHour',
     test: (r, f) => r.netPerUnit > 0 && r.riskAdjustedNetPerSlotHour >= (f.minSlot ?? WORTH_A_SLOT),
-    note: `Flips earning at least ${formatCompact(WORTH_A_SLOT)} per order-slot hour after tax, once discounted for manipulation risk and margins too wide to be real. Cheap items rarely make it: one order holds at most 71,680 units.`,
+    note: `Flips earning ${formatCompact(WORTH_A_SLOT)}+/slot-hr after tax, risk-adjusted. Expand any row for full order-book metrics.`,
   },
   flips: {
     label: 'All flips',
     sort: 'riskAdjustedNetPerSlotHour',
     test: (r) => r.netPerUnit > 0,
-    note: 'Every item where a buy order and a sell offer one tick inside the book clear tax.',
+    note: 'Every item where a buy order and sell offer one tick inside the book clear tax.',
   },
   npc: {
     label: 'NPC sells',
     sort: 'npcMarginPct',
     test: (r) => r.npcMarginPct !== null && r.npcMarginPct >= 0.005,
-    note: 'Buy orders under the price an NPC pays. No tax on NPC sales, but they pass through your inventory 2,240 at a time and NPC sales are capped per day.',
+    note: 'Buy orders below NPC sell price (untaxed, subject to the daily NPC cap).',
   },
   all: {
     label: 'All products',
     sort: 'instantSellsPerHour',
     test: () => true,
-    note: 'Every product in the latest snapshot.',
+    note: 'Every product in the latest Bazaar snapshot.',
   },
 };
 
 const COLUMNS = [
+  { key: null, label: '', num: false },
   { key: 'id', label: 'Item', num: false },
-  { key: 'buyOrderPrice', label: 'Buy order', cls: 'buy-c', fmt: formatCoins, title: 'Where a patient buy order stands: one tick over the best bid, or over the recent typical bid when the book has a momentary hole.' },
-  { key: 'sellOfferPrice', label: 'Sell offer', cls: 'sell-c', fmt: formatCoins, title: 'Where a patient sell offer stands: one tick under the best ask, or under the recent typical ask.' },
-  { key: 'netPerUnit', label: 'Net / unit', fmt: formatCoins, signed: true, title: 'Sell offer after tax, minus the buy order.' },
+  { key: 'buyOrderPrice', label: 'Buy order', cls: 'buy-c', fmt: formatCoins, title: 'Patient buy order: one tick over best bid (or recent typical bid when repriced).' },
+  { key: 'sellOfferPrice', label: 'Sell offer', cls: 'sell-c', fmt: formatCoins, title: 'Patient sell offer: one tick under best ask (or recent typical ask when repriced).' },
+  { key: 'netPerUnit', label: 'Net / unit', fmt: formatCoins, signed: true, hide: 'col-md', title: 'Sell offer after tax minus buy order.' },
   { key: 'marginPct', label: 'Margin', fmt: (v) => formatPctSigned(v, 1), signed: true },
-  { key: 'riskAdjustedNetPerSlotHour', label: 'Net / slot-hour', fmt: formatCompact, accent: true, title: 'What one order slot earns in an hour of flipping this item – net per unit times what one order can move in an hour (25% of the thinner side\'s flow, capped at 71,680) – discounted for manipulation risk and implausibly wide margins.' },
-  { key: 'netPerSlotHour', label: 'Undiscounted', fmt: formatCompact, title: 'Net per slot-hour before the risk discount.' },
-  { key: 'unitsPerHourOrder', label: 'Units / h', fmt: (v) => (v === null || v === undefined ? '–' : v < 10 ? v.toFixed(1) : formatCompact(v)), title: 'Units one order can expect to move in an hour. Under 1 means a single unit takes longer than an hour – expensive items fill rarely, and each fill is lumpy.' },
-  { key: 'hourOrderCoins', label: 'Hour\'s order', fmt: formatCompact, title: 'What that hour\'s order costs to place.' },
-  { key: 'npcMarginPct', label: 'NPC', fmt: (v) => (v === null || v === undefined ? '–' : formatPctSigned(v, 1)), signed: true, title: 'NPC sell price over the buy order. Untaxed; capped per day.' },
-  { key: 'instantSellsPerHour', label: 'Sold / h', fmt: formatCompact, title: 'Units instant-sold per hour – the flow that fills buy orders.' },
-  { key: 'instantBuysPerHour', label: 'Bought / h', fmt: formatCompact, title: 'Units instant-bought per hour – the flow that fills sell offers.' },
-  { key: 'manipulationRisk', label: 'Risk', fmt: (v) => (v === null || v === undefined ? '–' : v.toFixed(2)), asc: true, title: '0–1 manipulation risk: walls, spreads with no volume, sell offers far above their three-day range.' },
+  { key: 'riskAdjustedNetPerSlotHour', label: 'Net / slot-hr', fmt: formatCompact, accent: true, title: 'Risk-adjusted coins one order slot earns per hour.' },
+  { key: 'npcMarginPct', label: 'NPC', fmt: (v) => (v === null || v === undefined ? '–' : formatPctSigned(v, 1)), signed: true, views: ['npc'], title: 'NPC sell price over the buy order.' },
+  { key: 'manipulationRisk', label: 'Risk', fmt: (v) => (v === null || v === undefined ? '–' : v.toFixed(2)), asc: true, hide: 'col-lg', title: '0–1 manipulation risk.' },
 ];
 
 let rows = [];
 let view = [];
-let shown = PAGE;
+let shown = pageSize();
 let viewKey = 'worth';
 let sortKey = VIEWS.worth.sort;
 let sortDir = -1;
@@ -119,8 +115,36 @@ function applyFilters() {
     if (sortKey === 'id') return av.localeCompare(bv) * sortDir;
     return ((av ?? -Infinity) - (bv ?? -Infinity)) * sortDir;
   });
-  shown = PAGE;
+  shown = pageSize();
   render();
+}
+
+function fmtUnitsH(v) {
+  if (v === null || v === undefined) return '–';
+  return v < 10 ? v.toFixed(1) : formatCompact(v);
+}
+
+function marketDetailPanel(r) {
+  const notes = [];
+  if (r.repriced) notes.push('Repriced: book has a momentary hole, so quotes use the recent typical level.');
+  if (r.manipulationRisk >= 0.3) notes.push('Elevated manipulation risk: thin volume, walls, or wide spread.');
+  return `
+    <div class="detail-grid">
+      <div><span class="label">Product ID</span><span class="value">${esc(r.id)}</span></div>
+      <div><span class="label">Net / unit</span><span class="value ${signClass(r.netPerUnit)}">${formatCoins(r.netPerUnit)}</span></div>
+      <div><span class="label">Undiscounted / slot-hr</span><span class="value">${formatCompact(r.netPerSlotHour)}</span></div>
+      <div><span class="label">Units / hour (1 order)</span><span class="value">${fmtUnitsH(r.unitsPerHourOrder)}</span></div>
+      <div><span class="label">Hour's order cost</span><span class="value">${formatCompact(r.hourOrderCoins)}</span></div>
+      <div><span class="label">NPC margin</span><span class="value ${signClass(r.npcMarginPct)}">${r.npcMarginPct == null ? '–' : formatPctSigned(r.npcMarginPct, 1)}</span></div>
+      <div><span class="label">Instant-sold / hr</span><span class="value">${formatCompact(r.instantSellsPerHour)}</span></div>
+      <div><span class="label">Instant-bought / hr</span><span class="value">${formatCompact(r.instantBuysPerHour)}</span></div>
+      <div><span class="label">Manipulation risk</span><span class="value ${r.manipulationRisk >= 0.3 ? 'neg' : ''}">${r.manipulationRisk == null ? '–' : r.manipulationRisk.toFixed(2)}</span></div>
+    </div>
+    ${notes.length ? `<p class="caveat">${esc(notes.join(' '))}</p>` : ''}
+    <p style="margin:0.75rem 0 0;display:flex;gap:0.9rem;flex-wrap:wrap;align-items:center;font-size:0.82rem">
+      <a class="btn btn-sm" href="${itemHref(r.id)}">Open chart &amp; forecast &rarr;</a>
+      <a class="btn btn-sm" href="../alerts/?item=${encodeURIComponent(r.id)}">Watch price alert</a>
+    </p>`;
 }
 
 function render() {
@@ -132,40 +156,42 @@ function render() {
     return;
   }
 
-  const head = COLUMNS.map((c) => {
+  const activeCols = COLUMNS.filter((c) => !c.views || c.views.includes(viewKey));
+  const head = activeCols.map((c) => {
+    if (!c.key) return '<th style="width:1.8rem"></th>';
     const sorted = c.key === sortKey;
-    return `<th class="${c.key !== 'id' ? 'num ' : ''}sortable" data-key="${c.key}"${c.title ? ` title="${esc(c.title)}"` : ''}${
+    const cls = [c.key !== 'id' ? 'num' : '', 'sortable', c.hide || ''].filter(Boolean).join(' ');
+    return `<th class="${cls}" data-key="${c.key}"${c.title ? ` title="${esc(c.title)}"` : ''}${
       sorted ? ` aria-sort="${sortDir === -1 ? 'descending' : 'ascending'}"` : ''
     }>${c.label}<span class="arrow">${sorted && sortDir === 1 ? '↑' : '↓'}</span></th>`;
   }).join('');
 
-  const body = view.slice(0, shown).map((r) => {
-    const cells = COLUMNS.slice(1).map((c) => {
+  const body = view.slice(0, shown).map((r, i) => {
+    const cells = activeCols.slice(2).map((c) => {
       const v = r[c.key];
       const cls = c.signed ? signClass(v) : (c.cls || '');
-      return `<td class="num ${cls}${c.accent ? ' strong' : ''}">${c.fmt(v)}</td>`;
+      return `<td class="num ${cls}${c.accent ? ' strong' : ''}${c.hide ? ` ${c.hide}` : ''}">${c.fmt(v)}</td>`;
     }).join('');
     const flags = [];
-    if (r.repriced) flags.push('book has a momentary hole – priced off the recent typical level');
-    if (r.manipulationRisk >= 0.3) flags.push('elevated manipulation risk');
+    if (r.repriced) flags.push('<span class="row-flag is-warn" title="Book has a momentary hole – priced off recent typical level">Repriced</span>');
+    if (r.manipulationRisk >= 0.3) flags.push('<span class="row-flag is-loss" title="Elevated manipulation risk">Risk</span>');
     return `<tr>
-      <td class="key"><a href="${itemHref(r.id)}">${esc(itemLabel(r.id))}</a>
-        <span class="why-line">${esc(r.id)} · <a class="watch-link" href="../alerts/?item=${encodeURIComponent(r.id)}">watch</a>${flags.length ? ` · ${esc(flags.join(' · '))}` : ''}</span></td>
+      <td class="expand-cell"><button class="expand-btn" type="button" aria-expanded="false" aria-controls="md${i}" aria-label="Show full metrics">&#9656;</button></td>
+      <td class="key"><a href="${itemHref(r.id)}" title="${esc(r.id)}">${esc(itemLabel(r.id))}</a>${flags.join('')}</td>
       ${cells}
-    </tr>`;
+    </tr>
+    <tr class="detail-row" id="md${i}" hidden><td colspan="${activeCols.length}">${marketDetailPanel(r)}</td></tr>`;
   }).join('');
 
+  const step = pageSize();
   slot.innerHTML = `
     ${note}
     <div class="table-wrap"><div class="table-scroll">
-      <table class="ledger dense"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
+      <table class="ledger"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
     </div></div>
-    ${view.length > shown ? `<div class="load-more"><button class="btn" id="more-btn" type="button">Show ${formatInt(Math.min(PAGE, view.length - shown))} more</button></div>` : ''}
-    <p class="dimmer" style="font-size:0.75rem;margin-top:0.6rem">
-      Every figure is the worker's own, for a plain flip one tick inside the book with tax at your
-      Bazaar Flipper level – a screen, not a recommendation. Hover a column header for what it
-      means. For theses, hold times and fill odds, see <a href="../signals/">Signals</a>; to fill
-      your order slots with the best mix for your capital, see <a href="../plan/">Plan</a>.
+    ${view.length > shown ? `<div class="load-more"><button class="btn" id="more-btn" type="button">Show ${formatInt(Math.min(step, view.length - shown))} more</button></div>` : ''}
+    <p class="dimmer" style="font-size:0.74rem;margin-top:0.65rem">
+      Figures reflect a plain flip one tick inside the book at your Bazaar Flipper tax rate. See <a href="../signals/">Signals</a> for holds or <a href="../plan/">Plan</a> to pack your slots.
     </p>
   `;
 
@@ -179,8 +205,16 @@ function render() {
     });
   });
 
+  slot.querySelectorAll('.expand-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', String(!open));
+      document.getElementById(btn.getAttribute('aria-controls')).hidden = open;
+    });
+  });
+
   const more = document.getElementById('more-btn');
-  if (more) more.addEventListener('click', () => { shown += PAGE; render(); });
+  if (more) more.addEventListener('click', () => { shown += step; render(); });
 }
 
 function syncTabs() {

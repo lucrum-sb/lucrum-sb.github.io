@@ -29,7 +29,7 @@ const FAMILIES = [
     id: 'minerva', name: 'Minerva', type: 'Neural', colorVar: '--accent',
     short: 'Smooth price range',
     badge: 'Predicts the likely price and low-to-high range at once',
-    hint: 'Hover the right side to read exact ranges',
+    hint: 'Inspect the right side to read exact ranges',
     metrics: [
       { k: 'Style', v: 'Neural curve', cls: 'accent' },
       { k: 'Look-ahead', v: '34 steps', cls: 'buy' },
@@ -51,7 +51,7 @@ const FAMILIES = [
     id: 'faunus', name: 'Faunus', type: 'Trees', colorVar: '--buy',
     short: 'Event decision tree',
     badge: 'Checks mayor timing, demand, and walls step by step',
-    hint: 'Click any toggle above to test a different scenario',
+    hint: 'Toggle any condition above to test a scenario',
     metrics: [
       { k: 'Base', v: '+0.40%', cls: '' },
       { k: 'Forecast', v: '+3.10%', cls: 'buy' },
@@ -62,7 +62,7 @@ const FAMILIES = [
     id: 'diana', name: 'Diana', type: 'Matches', colorVar: '--sell',
     short: 'Similar past weeks',
     badge: 'Finds the 8 closest past weeks and plots what happened next',
-    hint: 'Hover any dot on the left to spotlight that past week',
+    hint: 'Select any dot on the left to spotlight that past week',
     metrics: [
       { k: 'Matches', v: 'Top 8 weeks', cls: 'sell' },
       { k: 'Method', v: 'Pure history', cls: 'buy' },
@@ -73,7 +73,7 @@ const FAMILIES = [
     id: 'fortuna', name: 'Fortuna', type: 'Odds', colorVar: '--accent',
     short: 'Target hit odds',
     badge: 'Estimates the chance a price hits your target in 12h or 48h',
-    hint: 'Drag the amber target line up or down on the chart',
+    hint: 'Pick a target above or drag the amber line',
     metrics: [
       { k: 'Target', v: '+3.2%', cls: 'sell' },
       { k: 'In 12h', v: '28%', cls: 'accent' },

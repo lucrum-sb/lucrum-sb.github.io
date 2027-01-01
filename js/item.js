@@ -539,7 +539,10 @@ function buildChart({ history, predict, compare }) {
           grid: { color: line, drawTicks: false },
           border: { color: line },
           ticks: {
-            color: textDim, maxTicksLimit: 8, autoSkip: true,
+            color: textDim,
+            maxTicksLimit: window.innerWidth <= 640 ? 4 : 7,
+            autoSkip: true,
+            padding: 6,
             font: { family: '"JetBrains Mono", monospace', size: 10 },
             callback: (v) => tickFormat(v, visibleSpan()),
           },
@@ -547,11 +550,27 @@ function buildChart({ history, predict, compare }) {
         y: {
           grid: { color: line, drawTicks: false },
           border: { color: line },
+          afterBuildTicks: (scale) => {
+            // Drop extreme min/max boundary ticks that sit right on the X-axis corner and collide with dates.
+            if (scale.ticks.length > 4) {
+              const span = scale.max - scale.min || 1;
+              if ((scale.ticks[0].value - scale.min) / span < 0.04) scale.ticks.shift();
+              if (scale.ticks.length > 3 && (scale.max - scale.ticks.at(-1).value) / span < 0.04) scale.ticks.pop();
+            }
+          },
           ticks: {
             color: textDim,
+            maxTicksLimit: window.innerWidth <= 640 ? 5 : 7,
+            padding: 6,
             font: { family: '"JetBrains Mono", monospace', size: 10 },
-            // Compact labels collapse to the same "1.3k" when prices sit close together; then show coins.
-            callback: (v, i, ticks) => (ticks.length > 1 && ticks.at(-1).value - ticks[0].value < Math.abs(v) * 0.3 ? formatCoins(v) : formatCompact(v)),
+            callback: (v, i, ticks) => {
+              const span = ticks.length > 1 ? Math.abs(ticks.at(-1).value - ticks[0].value) : Math.abs(v);
+              const abs = Math.abs(v);
+              if (abs >= 1e9) return `${(v / 1e9).toFixed(span < 1e8 ? 2 : 1)}B`;
+              if (abs >= 1e6) return `${(v / 1e6).toFixed(span < 5e5 ? 2 : 1)}M`;
+              if (abs >= 1e4) return `${(v / 1e3).toFixed(span < 5e3 ? 1 : 0)}k`;
+              return formatCoins(v);
+            },
           },
         },
       },
@@ -589,47 +608,43 @@ function renderModel(predict, historyMeta) {
 
   const basisText = (b) => {
     if (!b) return '–';
-    if (b.shape === 'flat') return 'flat – nothing beat a flat line on this item\'s past';
-    if (b.shape === 'learned') return `learned from every item's history, blended with this item's own${b.events ? ', reading the upcoming events that touch it' : ''} – ${formatPct(b.improvement, 1)} less error than a flat line over 5 days on a month it never saw`;
-    const what = b.shape === 'reversion' ? 'reversion to the recent median' : 'fitted cycles and drift';
-    return `${what} at ${formatPct(b.weight, 0)} – ${formatPct(b.improvement, 0)} less error than flat over ${b.origins} past windows`;
+    if (b.shape === 'flat') return 'Flat baseline (no pattern beat flat on past windows)';
+    if (b.shape === 'learned') return `Market-wide model blended with item history${b.events ? ' + events' : ''} (${formatPct(b.improvement, 1)} less 5d error vs flat)`;
+    const what = b.shape === 'reversion' ? 'Reversion to recent median' : 'Fitted cycles & drift';
+    return `${what} (${formatPct(b.weight, 0)} weight · ${formatPct(b.improvement, 0)} better than flat)`;
   };
+  const buyBasis = basisText(predict.basis && predict.basis.buy);
+  const sellBasis = basisText(predict.basis && predict.basis.sell);
+
   const rows = [
-    ['Confidence', formatPct(predict.confidence), predict.confidence >= 0.5 ? '' : 'dim'],
-    ['Model', esc(modelName(predict.modelVersion) || '–'), ''],
-    ['Buy curve rests on', esc(basisText(predict.basis && predict.basis.buy)), predict.basis && predict.basis.buy && predict.basis.buy.shape === 'flat' ? 'dim' : ''],
-    ['Sell curve rests on', esc(basisText(predict.basis && predict.basis.sell)), predict.basis && predict.basis.sell && predict.basis.sell.shape === 'flat' ? 'dim' : ''],
-    ['Horizon', formatDuration(predict.futureMs), ''],
-    ['Step', formatDuration(predict.stepMs), ''],
-    ['Buy at horizon', `${formatCoins(endBuy && endBuy.p)} <span class="${signClass(move(lastBuy, endBuy))}">${formatPctSigned(move(lastBuy, endBuy))}</span>`, ''],
-    ['Sell at horizon', `${formatCoins(endSell && endSell.p)} <span class="${signClass(move(lastSell, endSell))}">${formatPctSigned(move(lastSell, endSell))}</span>`, ''],
-    ['Bar width', historyMeta ? formatDuration(historyMeta.barMs) : '–', historyMeta ? '' : 'dim'],
-    ['Bars returned', historyMeta ? formatInt((historyMeta.bars || []).length) : 'none stored', historyMeta ? '' : 'dim'],
+    ['Model', esc(modelName(predict.modelVersion) || '–')],
+    ['Confidence', formatPct(predict.confidence)],
+    ['Buy at horizon', `${formatCoins(endBuy && endBuy.p)} <span class="${signClass(move(lastBuy, endBuy))}">${formatPctSigned(move(lastBuy, endBuy))}</span>`],
+    ['Sell at horizon', `${formatCoins(endSell && endSell.p)} <span class="${signClass(move(lastSell, endSell))}">${formatPctSigned(move(lastSell, endSell))}</span>`],
+    ['Horizon / step', `${formatDuration(predict.futureMs)} · ${formatDuration(predict.stepMs)}`],
+    ['Bars loaded', historyMeta ? `${formatInt((historyMeta.bars || []).length)} (${formatDuration(historyMeta.barMs)})` : 'none stored'],
   ];
+
+  const basisHtml = buyBasis === sellBasis
+    ? `<p class="dim" style="font-size:0.8rem;margin:0.8rem 0 0"><span class="label" style="display:inline;margin-right:0.4rem">Basis</span>${esc(buyBasis)}</p>`
+    : `<div class="detail-grid" style="margin-top:0.75rem">
+        <div><span class="label">Buy basis</span><span class="value" style="font-family:var(--sans);font-size:0.8rem">${esc(buyBasis)}</span></div>
+        <div><span class="label">Sell basis</span><span class="value" style="font-family:var(--sans);font-size:0.8rem">${esc(sellBasis)}</span></div>
+      </div>`;
 
   modelBody.innerHTML = `
     <div class="detail-grid">
       ${rows.map(([l, v]) => `<div><span class="label">${l}</span><span class="value">${v}</span></div>`).join('')}
     </div>
-    <p class="dim" style="font-size:0.8rem;margin:0.9rem 0 0">
-      The drawn line is one way the price could go: a smooth average plus this item's own kind of
-      jumps, replayed from its recent history. The jumps show how rough the price is; their timing is
-      not a prediction. Switch the line to Smooth to see the average under them, which is what the
-      backtest scores.
-      It comes from a model trained on the history of hundreds of items at once: it weighs where the
-      price sits against its levels over the last 12 hours to 30 days, recent momentum and
-      volatility, the spread, the order book and weekly volume, the other side's price and the time
-      of day, and learns how those combinations moved prices afterwards. That is averaged with this
-      item's own-history model and pulled toward the last price over the next few hours, where
-      neither model beats "it stays here". The shaded band is the middle half of what followed
-      similar moments: about half of prices should land inside it.
-      Items with under about four days of history fall back to their own-history model.
-      When a calendar event touches this item inside the forecast (a Mining Fiesta for gemstones, a
-      Fishing Festival for sea creature drops…), a version of the model that also reads when events
-      start and end takes over for those hours – it learned their effect from past events, and on a
-      month it never saw it did slightly better there and slightly worse elsewhere. Confidence falls when history is thin relative to the horizon or when
-      the price jumps a lot.
-    </p>`;
+    ${basisHtml}
+    <details class="micro-details">
+      <summary>How this forecast is built</summary>
+      <p class="dim" style="font-size:0.79rem;margin:0.55rem 0 0;line-height:1.5">
+        The drawn line combines a smooth average with this item's typical jump profile (switch to Smooth in Model &amp; compare to see the scored average).
+        It blends market-wide patterns (12h–30d levels, momentum, volatility, spread, book depth, volume, time of day, and upcoming SkyBlock events) with this item's own history.
+        The shaded band marks the middle 50% of outcomes after similar moments; items with under four days of history fall back to own-history rules.
+      </p>
+    </details>`;
 }
 
 function renderEvents(predict) {
@@ -840,14 +855,14 @@ function chartShell() {
   chartCard.innerHTML = `
     <div class="chart-wrap"><canvas id="chart"></canvas></div>
     <div class="chart-legend">
-      <span class="buy-c"><span class="swatch" style="background:var(--buy)"></span>Buy side</span>
-      <span class="sell-c"><span class="swatch" style="background:var(--sell)"></span>Sell side</span>
-      <span><span class="swatch dashed"></span>Forecast</span>
-      <span><span class="swatch" style="background:var(--line-strong)"></span>Middle half of outcomes</span>
-      <span id="legend-compare" hidden><span class="swatch dashed"></span><span id="legend-compare-name"></span> forecast, faint</span>
-      <span><span class="swatch" style="background:var(--line)"></span>High–low range of each bar</span>
+      <span class="buy-c"><span class="swatch" style="background:var(--buy)"></span>Buy</span>
+      <span class="sell-c"><span class="swatch" style="background:var(--sell)"></span>Sell</span>
+      <span style="color:var(--accent)"><span class="swatch dashed"></span>Forecast</span>
+      <span><span class="swatch" style="background:var(--line-strong)"></span>50% band</span>
+      <span id="legend-compare" hidden><span class="swatch dashed"></span><span id="legend-compare-name"></span></span>
+      <span><span class="swatch" style="background:var(--text-3)"></span>Bar range</span>
     </div>
-    <p class="chart-hint">Scroll or pinch to zoom, drag to pan, double-click to reset. Click any point in the past to replay the forecast from there.</p>
+    <p class="chart-hint">Zoom/pan with scroll, pinch, or drag · double-click to reset · tap any past point to replay.</p>
     <p class="bt-note" id="bt-note"></p>`;
 }
 
@@ -950,10 +965,21 @@ forecastTabs.forEach((btn) => {
 });
 // Model choice refetches the forecast (and drops a replay made with the old one); the comparison
 // line is fetched on its own and only redraws.
-const setModelPressed = () => modelTabsEl.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.model === model)));
+let userPickedModel = false;
+const optionsToggle = document.getElementById('chart-options-toggle');
+const syncOptionsBadge = () => {
+  if (!optionsToggle) return;
+  const label = modelName(model);
+  optionsToggle.innerHTML = `Model: <span class="mono" style="color:var(--text)">${esc(label)}</span>${compareWith ? ' · compare' : ''}`;
+};
+const setModelPressed = () => {
+  modelTabsEl.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.model === model)));
+  syncOptionsBadge();
+};
 modelTabsEl.addEventListener('click', (e) => {
   const btn = e.target.closest('.tab');
   if (!btn || btn.dataset.model === model) return;
+  userPickedModel = true;
   model = btn.dataset.model;
   backtestAt = null;
   setModelPressed();
@@ -976,15 +1002,20 @@ async function loadModelChoices() {
   modelTabsEl.innerHTML = list.map((m) => `<button class="tab" data-model="${esc(m.id)}" type="button" aria-pressed="false" title="${esc(short(m))}">${esc(modelName(m.id))}</button>`).join('');
   compareSelect.innerHTML = '<option value="">None</option>' + list.map((m) => `<option value="${esc(m.id)}">${esc(modelName(m.id))}</option>`).join('');
   compareSelect.value = list.some((m) => m.id === compareWith) ? compareWith : '';
-  if (!list.some((m) => m.id === model)) {
+  if (!userPickedModel && body.default && body.default !== model) {
+    model = body.default;
+    loadChart();
+  } else if (!list.some((m) => m.id === model) && body.default) {
     model = body.default;
     loadChart();
   }
   setModelPressed();
 }
+syncOptionsBadge();
 loadModelChoices();
 compareSelect.addEventListener('change', async () => {
   compareWith = compareSelect.value;
+  syncOptionsBadge();
   if (!lastPayload) return;
   lastPayload.compare = await loadCompare();
   buildChart(lastPayload);
